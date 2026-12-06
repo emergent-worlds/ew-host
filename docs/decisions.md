@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-06 1.5: a raw call may speak as one of the folder's tunnels
+
+**Decision.** `RawCall` gains `as`, the name of a tunnel of the connection's folder. A server answers such a call under that tunnel's requester (the folder's name, a slash and the tunnel's), whose grants are the tunnel's reads and grants in the folder's contract, and refuses it when the folder runs no tunnel by that name. Without `as`, a raw call is answered under the agent's requester as in 1.3.
+
+**Alternatives.** Running the tunnel's changes under the terminal agent's requester, which would let a tunnel change whatever the agent may; or a connection per tunnel, which a join ticket does not allow.
+
+**Rationale.** A pack's tunnel answers a line typed in play in the App, and the engine must check what it changes against the tunnel's own grants (command-center #688, stage B).
+
 ## 2026-12-06 1.4: the host's connection can ask the server to save now
 
 **Decision.** `serveEngine` takes an optional `save` answerer and `socketEngine` gains `save(reason)`, which asks the server holding the engine to save the Reality's running state into its folder now and returns the version. A server gives `save` only to the host's connection.

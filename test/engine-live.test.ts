@@ -133,6 +133,14 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
     expect(JSON.parse(described.body)).toHaveProperty('kinds');
     await expect(agent.raw({ method: 'GET', path: '/api/../etc' })).rejects.toThrow('malformed');
     stop();
+    // A call as one of the folder's tunnels reaches the server's answerer with the tunnel's name (1.5).
+    const [tunnelApp, tunnelServer] = pairedTransports();
+    const seen: (string | undefined)[] = [];
+    const stopTunnel = serveEngine(tunnelServer, relay, { raw: async (c) => (seen.push(c.as), raw(c)) });
+    expect((await socketEngine(tunnelApp).raw({ method: 'GET', path: '/api/describe', as: 'narrator' })).status).toBe(200);
+    await expect(socketEngine(tunnelApp).raw({ method: 'GET', path: '/api/describe', as: '../agent' })).rejects.toThrow('malformed');
+    expect(seen).toEqual(['narrator']);
+    stopTunnel();
     const [pageApp, pageServer] = pairedTransports();
     const stopPage = serveEngine(pageServer, relay);
     await expect(socketEngine(pageApp).raw({ method: 'GET', path: '/api/describe' })).rejects.toThrow('does not reach');
