@@ -15,6 +15,8 @@ export * from './marks.js';
 export * from './reconcile.js';
 export * from './listing-check.js';
 export { portTransport, pairedTransports } from './transport.js';
+export { serveEngine, socketEngine } from './engine-socket.js';
+export type { EngineSocketCall } from './engine-socket.js';
 export type { Transport } from './transport.js';
 
 export { installJourneysHooks, answerFrameRequest, frameQuery } from './journeys.js';

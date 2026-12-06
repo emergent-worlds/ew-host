@@ -192,10 +192,28 @@ export class RequesterAdmin {
 }
 
 /**
+ * What a host needs of a Reality's engine for one folder: the engine messages of the protocol,
+ * answered under the folder's own requester. `EngineRelay` gives it over the engine's HTTP API; a
+ * socket to a server that holds the engine gives it as well (`engine-socket.ts`).
+ */
+export interface EnginePort {
+  query(query: string): Promise<QueryResult>;
+  entity(id: number): Promise<unknown>;
+  describe(): Promise<unknown>;
+  request(request: EngineRequest): Promise<unknown>;
+  forecast(ask: ForecastAsk): Promise<unknown>;
+  history(entity: number, kind: string, field: string): Promise<unknown>;
+  subscribe(id: string, query: string, onRows: (r: Rows) => void): Promise<void>;
+  unsubscribe(id: string): void;
+  onTick(listener: ((tick: number, now: number) => void) | null): void;
+  close(): void;
+}
+
+/**
  * A folder's way to the engine, held by the host. Each method is one of the engine messages of
  * the protocol (`protocol.ts`), answered under the folder's own requester.
  */
-export class EngineRelay {
+export class EngineRelay implements EnginePort {
   private socket: WebSocketLike | null = null;
   private opening: Promise<WebSocketLike> | null = null;
   private readonly subs = new Map<string, { query: string; onRows: (r: Rows) => void }>();

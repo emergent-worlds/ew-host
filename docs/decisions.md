@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-06 1.1: the engine port, and the engine messages over a socket
+
+**Decision.** The bridge takes an `EnginePort`, which `EngineRelay` implements over the engine's HTTP API and `socketEngine` over a socket to a server that holds the engine; `serveEngine` is the server's side. Additive, so 1.1.0.
+
+**Alternatives.** Proxying the engine's HTTP API through the server with a credential per folder, which would put the engine's own routes, and their changes, in the App's view.
+
+**Rationale.** In the cloud the engine runs beside the server, which alone holds the requesters' tokens (command-center #731, stage C); one port with two carriers keeps the App's bridge the same in the cloud and on the computer.
+
 ## 2026-12-06 Contract 1.0 on main, 0.3 on its own branch
 
 **Decision.** Publish contract 1.0 for the Emergence Engine 2 on `main` as package 1.0.0, and keep 0.3.15 on a `0.3` branch for fixes. 1.0 drops the engine interface, the nine engine calls, the core worker, save reasons, scoped transactions and the Studio validation family; it adds the structure contract, grants on the engine, tunnels, given and filled slots, the engine relay and requester admin, marks from engine ranges and structures, reconciliation types and the listing check.
