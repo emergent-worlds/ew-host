@@ -22,14 +22,35 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('history'), args: z.object({ entity: z.number().int().nonnegative(), kind: z.string().min(1), field: z.string().min(1) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('subscribe'), args: z.object({ sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional() }) }),
 ]);
+
+/** One call to the engine's own API, as the terminal agent makes it (the server answers it under the agent's requester). */
+export interface RawCall {
+  method: 'GET' | 'POST' | 'DELETE';
+  path: string;
+  body?: string;
+}
+export interface RawReply {
+  status: number;
+  body: string;
+}
+
+export interface ServeOptions {
+  /**
+   * Answers the engine's own API for a connection that speaks for the terminal agent, whose tools use
+   * more of the engine than a page does (describe, setup, structures, undo, copies). Absent, raw calls
+   * are refused.
+   */
+  raw?(call: RawCall): Promise<RawReply>;
+}
 export type EngineSocketCall = z.infer<typeof Call>;
 
 /**
  * The server's side, once the connection is admitted: answers the engine calls through `engine`,
  * the folder's own port. Returns the function that stops serving.
  */
-export function serveEngine(transport: Transport, engine: EnginePort): () => void {
+export function serveEngine(transport: Transport, engine: EnginePort, options: ServeOptions = {}): () => void {
   const subs = new Set<string>();
   engine.onTick((tick, now) => {
     try {
@@ -65,6 +86,10 @@ export function serveEngine(transport: Transport, engine: EnginePort): () => voi
           engine.unsubscribe(m.args.sub);
           result = { unsubscribed: m.args.sub };
           break;
+        case 'raw':
+          if (!options.raw) throw new Error('this connection does not reach the engine’s own API');
+          result = await options.raw(m.args);
+          break;
       }
       transport.send({ ew: 2, reply_to: m.id, ok: true, result });
     } catch (e) {
@@ -79,8 +104,13 @@ export function serveEngine(transport: Transport, engine: EnginePort): () => voi
   };
 }
 
+/** The App's side of a socket engine: the folder's port, and the engine's own API where the server allows it. */
+export interface SocketEngine extends EnginePort {
+  raw(call: RawCall): Promise<RawReply>;
+}
+
 /** The App's side: an `EnginePort` over a socket to the server that holds the engine. */
-export function socketEngine(transport: Transport, timeoutMs = 30_000): EnginePort {
+export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEngine {
   let next = 1;
   const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const rows = new Map<string, (r: Rows) => void>();
@@ -131,6 +161,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): EnginePo
     onTick: (l) => {
       tick = l;
     },
+    raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }) }) as Promise<RawReply>,
     close: () => {
       off();
       for (const p of pending.values()) (clearTimeout(p.timer), p.reject(new Error('the connection closed')));

@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-06 1.3: the terminal agent's connection carries the engine's own API
+
+**Decision.** `serveEngine` takes an optional `raw` answerer, and `socketEngine` gains `raw(call)`: a call to the engine's own API (`GET`, `POST` or `DELETE` on a path under `/api/`), answered with its status and body. A server gives `raw` only to the connection that speaks for the terminal agent; a page's connection refuses it.
+
+**Alternatives.** Adding each of the agent's engine calls (describe, setup, structures, undo, copies) to the socket protocol, which would repeat the engine's API in the contract and change with it.
+
+**Rationale.** The agent's engine tools use more of the engine than a page does, and in the cloud only the server holds the agent's token (command-center #731, stage D).
+
 ## 2026-12-06 1.2: a page in the App's frame takes its port with `framePort`
 
 **Decision.** Contract 1.x gains `framePort` and `connectFrame`: the page's side of the App's handoff, one `MessagePort` posted by the parent with `{ ewHost: 1 }` once the sandboxed frame loads. `connectFrame` connects the page's `HostConnection` over it.

@@ -120,6 +120,25 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
     stop();
   });
 
+  it('carries the engine’s own API for the terminal agent’s connection only', async () => {
+    const raw = async (c: { method: string; path: string; body?: string }) => {
+      const r = await fetch(`${url}${c.path}`, { method: c.method, headers: { authorization: `Bearer ${owner}`, ...(c.body ? { 'content-type': 'application/json' } : {}) }, ...(c.body ? { body: c.body } : {}) });
+      return { status: r.status, body: await r.text() };
+    };
+    const [appSide, serverSide] = pairedTransports();
+    const stop = serveEngine(serverSide, relay, { raw });
+    const agent = socketEngine(appSide);
+    const described = await agent.raw({ method: 'GET', path: '/api/describe' });
+    expect(described.status).toBe(200);
+    expect(JSON.parse(described.body)).toHaveProperty('kinds');
+    await expect(agent.raw({ method: 'GET', path: '/api/../etc' })).rejects.toThrow('malformed');
+    stop();
+    const [pageApp, pageServer] = pairedTransports();
+    const stopPage = serveEngine(pageServer, relay);
+    await expect(socketEngine(pageApp).raw({ method: 'GET', path: '/api/describe' })).rejects.toThrow('does not reach');
+    stopPage();
+  });
+
   it('lists the requester without its token, and revokes it at once', async () => {
     const listed = (await admin.list()).find((r) => r.id === id);
     expect(listed?.name).toBe('harbour-ledger');
