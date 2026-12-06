@@ -1,0 +1,45 @@
+{
+  "$ref": "#/definitions/engine",
+  "definitions": {
+    "engine": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "const": "emergence-engine"
+        },
+        "version": {
+          "type": "string"
+        },
+        "protocol": {
+          "type": "string",
+          "const": "ew.engine.v2"
+        },
+        "builds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          },
+          "propertyNames": {
+            "enum": [
+              "linux-x64",
+              "linux-arm64",
+              "macos-arm64",
+              "macos-x64",
+              "windows-x64"
+            ]
+          },
+          "default": {}
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "protocol"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

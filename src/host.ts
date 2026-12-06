@@ -1,0 +1,224 @@
+/**
+ * The host's side of contract 1.0: one bridge per running folder page, over any transport. It
+ * validates every message, refuses any ask the folder's manifest and contract do not make, sends
+ * engine messages through the folder's own relay, and correlates requests with replies.
+ *
+ * The host gives nothing beyond the asks (Section 6). Where the engine is concerned, the grants
+ * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
+ * no grant could allow, so a page learns at once that it asked for something it never declared.
+ */
+import { FolderMessage, HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
+import type { Manifest } from './manifest.js';
+import type { FolderContract } from './contract.js';
+import { EngineRelay, EngineRefusal, type Rows } from './engine.js';
+import { HostRefusal, refusalFields } from './refusal.js';
+import type { Transport } from './transport.js';
+
+type Of<T extends FolderType> = Extract<FolderMessage, { type: T }>;
+
+/** What the host does beyond the engine. A missing handler refuses its message. */
+export interface HostHandlers {
+  ready?(): void;
+  fileRead?(path: string): Promise<string>;
+  fileWrite?(path: string, data: string): Promise<void>;
+  fileList?(prefix: string): Promise<string[]>;
+  prefsGet?(): Promise<Record<string, unknown>>;
+  prefsSet?(prefs: Record<string, unknown>): Promise<void>;
+  copy?(m: Of<'copy.request'>): Promise<CopyRecord>;
+  /** Sends the person's message to a tunnel; `output` streams its reply to the page. */
+  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean) => void): Promise<void>;
+  image?(m: Of<'image.request'>): Promise<{ data: string; mime: string }>;
+  open?(m: Of<'app.open'>): Promise<void>;
+  pick?(m: Of<'file.pick'>): Promise<{ name: string; data: string } | null>;
+  exportFile?(m: Of<'file.export'>): Promise<void>;
+}
+
+export interface BridgeOptions {
+  manifest: Manifest;
+  contract?: FolderContract;
+  /** The folder's relay to the engine, under its own requester; absent means no engine messages. */
+  engine?: EngineRelay;
+  handlers?: HostHandlers;
+  reality: { name: string; version: string };
+  display: Display;
+  frame: FrameInsets;
+}
+
+const refuse = (code: string, message: string) => new HostRefusal(code, message);
+
+export class HostBridge {
+  private readonly off: () => void;
+  private readonly subs = new Set<string>();
+  private closed = false;
+
+  constructor(
+    private readonly transport: Transport,
+    private readonly o: BridgeOptions,
+  ) {
+    this.off = transport.onMessage((raw) => void this.receive(raw));
+    transport.onClose?.(() => this.close());
+    if (o.engine) o.engine.onTick((tick, now) => this.send({ ew: PROTOCOL_VERSION, type: 'engine.tick', tick, now }));
+    const asks = o.manifest.asks;
+    const hello: Hello = {
+      ew: PROTOCOL_VERSION,
+      type: 'hello',
+      reality: o.reality,
+      folder: { name: o.manifest.name, version: o.manifest.version, kind: o.manifest.kind },
+      display: o.display,
+      frame: o.frame,
+      grants: asks?.grants ?? [],
+      tunnels: this.talkable(),
+      players: asks?.players ?? 1,
+    };
+    this.send(hello);
+  }
+
+  /** Tells the page the person's display settings changed. */
+  display(display: Display): void {
+    this.send({ ew: PROTOCOL_VERSION, type: 'display', display });
+  }
+
+  /** Tells the page the frame's fixed parts changed size. */
+  frame(frame: FrameInsets): void {
+    this.send({ ew: PROTOCOL_VERSION, type: 'frame', frame });
+  }
+
+  /** Asks the page to stop; then closes. */
+  quit(): void {
+    this.send({ ew: PROTOCOL_VERSION, type: 'quit' });
+    this.close();
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    for (const s of this.subs) this.o.engine?.unsubscribe(s);
+    this.subs.clear();
+    this.off();
+  }
+
+  /** The tunnels the page may talk to: named in the manifest, declared in the contract, acting on messages. */
+  private talkable(): string[] {
+    const named = new Set(this.o.manifest.asks?.models?.tunnels ?? []);
+    return (this.o.contract?.tunnels ?? []).filter((t) => named.has(t.name) && t.acts_on.messages).map((t) => t.name);
+  }
+
+  private send(m: HostMessage): void {
+    if (this.closed && m.type !== 'quit') return;
+    try {
+      this.transport.send(HostMessage.parse(m));
+    } catch {
+      /* A transport that has gone cannot be told. */
+    }
+  }
+
+  private reply(id: number, result: unknown): void {
+    this.send({ ew: PROTOCOL_VERSION, type: 'reply', reply_to: id, ok: true, result: result as never });
+  }
+
+  private fail(id: number, error: unknown): void {
+    if (error instanceof EngineRefusal) {
+      this.send({ ew: PROTOCOL_VERSION, type: 'reply', reply_to: id, ok: false, error: error.message, code: 'engine_refused', detail: { status: error.status, problems: error.problems } });
+      return;
+    }
+    const f = refusalFields(error);
+    this.send({ ew: PROTOCOL_VERSION, type: 'reply', reply_to: id, ok: false, error: f.error, ...(f.code ? { code: f.code } : {}), ...(f.detail ? { detail: f.detail } : {}) });
+  }
+
+  /** Whether the folder declared any grant with this action. */
+  private granted(action: 'read' | 'change'): boolean {
+    const grants = this.o.manifest.asks?.grants ?? [];
+    return action === 'read' ? grants.some((g) => g.action === 'read') : grants.some((g) => g.action !== 'read');
+  }
+
+  private kept(path: string): boolean {
+    return (this.o.contract?.keeps ?? []).some((k) => path.startsWith(k.prefix));
+  }
+
+  private async receive(raw: unknown): Promise<void> {
+    if (this.closed) return;
+    const parsed = FolderMessage.safeParse(raw);
+    if (!parsed.success) {
+      const id = (raw as { id?: unknown })?.id;
+      if (typeof id === 'number') this.fail(id, refuse('malformed', parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')));
+      return;
+    }
+    const m = parsed.data;
+    if (m.type === 'ready') return void this.o.handlers?.ready?.();
+    if (m.type === 'reply') return;
+    if (m.type === 'engine.unsubscribe') {
+      this.subs.delete(m.sub);
+      this.o.engine?.unsubscribe(m.sub);
+      return;
+    }
+    try {
+      this.reply(m.id, await this.answer(m));
+    } catch (e) {
+      this.fail(m.id, e);
+    }
+  }
+
+  private async answer(m: Exclude<FolderMessage, { type: 'ready' | 'reply' | 'engine.unsubscribe' }>): Promise<unknown> {
+    const h = this.o.handlers ?? {};
+    const asks = this.o.manifest.asks;
+    const engine = () => {
+      if (!this.o.engine) throw refuse('no_engine', 'this folder is not connected to an engine');
+      return this.o.engine;
+    };
+    const missing = (what: string): never => {
+      throw refuse('unavailable', `the host does not offer ${what} here`);
+    };
+    switch (m.type) {
+      case 'engine.query':
+      case 'engine.entity':
+      case 'engine.describe':
+      case 'engine.history':
+      case 'engine.subscribe':
+      case 'engine.forecast':
+        if (!this.granted('read')) throw refuse('not_asked', 'the manifest asks for no grant to read the engine');
+        if (m.type === 'engine.query') return engine().query(m.query);
+        if (m.type === 'engine.entity') return engine().entity(m.entity);
+        if (m.type === 'engine.describe') return engine().describe();
+        if (m.type === 'engine.history') return engine().history(m.entity, m.kind, m.field);
+        if (m.type === 'engine.forecast') return engine().forecast(m.forecast);
+        this.subs.add(m.sub);
+        await engine().subscribe(m.sub, m.query, (r: Rows) => this.send({ ew: PROTOCOL_VERSION, type: 'engine.rows', sub: r.id, columns: r.columns, added: r.added, removed: r.removed }));
+        return { subscribed: m.sub };
+      case 'engine.request':
+        if (!this.granted('change')) throw refuse('not_asked', 'the manifest asks for no grant to change the engine');
+        return engine().request(m.request);
+      case 'file.read':
+      case 'file.write':
+        if (!this.kept(m.path)) throw refuse('not_kept', `the contract keeps no files under ${m.path}`);
+        if (m.type === 'file.read') return h.fileRead ? { data: await h.fileRead(m.path) } : missing('its files');
+        return h.fileWrite ? (await h.fileWrite(m.path, m.data), { written: m.path }) : missing('its files');
+      case 'file.list':
+        if (!this.kept(m.prefix)) throw refuse('not_kept', `the contract keeps no files under ${m.prefix}`);
+        return h.fileList ? { paths: await h.fileList(m.prefix) } : missing('its files');
+      case 'prefs.get':
+        return h.prefsGet ? h.prefsGet() : missing('preferences');
+      case 'prefs.set':
+        return h.prefsSet ? (await h.prefsSet(m.prefs), { saved: true }) : missing('preferences');
+      case 'copy.request':
+        return h.copy ? h.copy(m) : missing('copies');
+      case 'tunnel.send': {
+        if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
+        if (!h.tunnelSend) return missing('tunnels');
+        await h.tunnelSend(m.tunnel, m.text, (text, done) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done }));
+        return { sent: true };
+      }
+      case 'image.request': {
+        const jobs = new Set([...(asks?.models?.image_jobs ?? []), ...(this.o.contract?.tunnels ?? []).flatMap((t) => t.image_jobs)]);
+        if (!jobs.has(m.job)) throw refuse('not_asked', `the folder names no image job ${m.job}`);
+        return h.image ? h.image(m) : missing('pictures');
+      }
+      case 'app.open':
+      case 'file.pick':
+      case 'file.export':
+        if ((asks?.surface ?? 'none') === 'none') throw refuse('not_asked', 'a folder that draws nothing opens nothing');
+        if (m.type === 'app.open') return h.open ? (await h.open(m), { opened: m.surface }) : missing('that surface');
+        if (m.type === 'file.pick') return h.pick ? h.pick(m) : missing('file dialogs');
+        return h.exportFile ? (await h.exportFile(m), { exported: m.name }) : missing('file dialogs');
+    }
+  }
+}

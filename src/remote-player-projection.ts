@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Transport } from './bridge.js';
+import type { Transport } from './transport.js';
 import { InputKind } from './manifest.js';
 import { PortCall, PortNotice, servePort, type PortServer } from './port.js';
 import { RemotePlayer } from './remote-schema.js';

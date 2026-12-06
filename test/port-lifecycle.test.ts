@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { callPort, servePort } from '../src/port.js';
-import type { Transport } from '../src/bridge.js';
+import type { Transport } from '../src/transport.js';
 it('passes only the envelope sender to core handlers', async () => {
   let receive!: (m: unknown) => void; const send = vi.fn(); const handler = vi.fn(async () => 'done');
   const server = servePort({ send, close() {}, onMessage(fn) { receive = fn; return () => {}; } }, { input: handler });

@@ -1,5 +1,5 @@
 /** E16/PV87: an installed build authenticates its one local socket before speaking the host contract. */
-import type { Transport } from './bridge.js';
+import type { Transport } from './transport.js';
 
 export const SOCKET_FRAME_BYTES = 4 * 1024 * 1024;
 export interface SocketLike {

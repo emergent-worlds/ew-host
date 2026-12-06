@@ -1,5 +1,21 @@
 # Decisions: ew-host
 
+## 2026-12-06 Contract 1.0 on main, 0.3 on its own branch
+
+**Decision.** Publish contract 1.0 for the Emergence Engine 2 on `main` as package 1.0.0, and keep 0.3.15 on a `0.3` branch for fixes. 1.0 drops the engine interface, the nine engine calls, the core worker, save reasons, scoped transactions and the Studio validation family; it adds the structure contract, grants on the engine, tunnels, given and filled slots, the engine relay and requester admin, marks from engine ranges and structures, reconciliation types and the listing check.
+
+**Alternatives.** A second package name, or 1.0 beside 0.3 in subpaths of one package. Both would keep two vocabularies in one tree and invite a consumer to mix them.
+
+**Rationale.** Every consumer pins the contract by commit, so a breaking `main` changes nothing running (inventory H1). One engine (D7) does what each folder's own code did under 0.3 (the files and host contract page, Section 6), so the 0.3 seams for it have no 1.0 meaning.
+
+## 2026-12-06 A requester for each running folder, made by the owner's host
+
+**Decision.** The host makes one engine requester for a folder's page and one for each tunnel it names, with exactly the declared grants, through two owner-only routes on the engine's server; the folder never holds a token, and the bridge relays its engine messages under its own requester. An unknown or revoked token is a requester with no grants, never the public visitor.
+
+**Alternatives.** Relaying every folder under the owner's token and filtering in the host, which would record every change under the owner and put the sandbox outside the engine.
+
+**Rationale.** Grants are where D7's sandbox is enforced (Section 6), and the engine already checks each request when sent and when applied and records it with its requester; one requester per folder and tunnel lets one tunnel's changes be reverted alone (Section 11).
+
 ## 2026-11-10 Installed game projection on the admitted local socket
 
 **Decision.** Carry private game projection on the same one-use local socket with a strict `ewPlayerProjection` frame. Keep the existing raw core wire. Projection close preserves the core connection and a core close ends both channels.

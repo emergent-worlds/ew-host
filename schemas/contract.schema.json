@@ -4,223 +4,189 @@
     "contract": {
       "type": "object",
       "properties": {
-        "studioValidation": {
-          "type": "object",
-          "properties": {
-            "module": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            },
-            "reads": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              }
-            }
-          },
-          "required": [
-            "module",
-            "reads"
-          ],
-          "additionalProperties": false
-        },
-        "studioRender": {
-          "type": "object",
-          "properties": {
-            "module": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            },
-            "reads": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              }
-            }
-          },
-          "required": [
-            "module",
-            "reads"
-          ],
-          "additionalProperties": false
-        },
-        "studioScenario": {
-          "type": "object",
-          "properties": {
-            "module": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            },
-            "reads": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              }
-            },
-            "actions": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "advance",
-                  "set_variable"
-                ]
-              },
-              "minItems": 1
-            },
-            "expectations": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "tick_equals",
-                  "variable_equals"
-                ]
-              }
-            }
-          },
-          "required": [
-            "module",
-            "reads",
-            "actions"
-          ],
-          "additionalProperties": false
-        },
-        "studioSampling": {
-          "type": "object",
-          "properties": {
-            "module": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            },
-            "reads": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 512
-              }
-            },
-            "corpus": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 512
-            }
-          },
-          "required": [
-            "module",
-            "reads",
-            "corpus"
-          ],
-          "additionalProperties": false
-        },
-        "needs": {
-          "type": "object",
-          "properties": {
-            "calls": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "load",
-                  "save",
-                  "advance",
-                  "input",
-                  "read",
-                  "query",
-                  "explain",
-                  "forecast",
-                  "change"
-                ]
-              },
-              "default": []
-            },
-            "state": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": []
-            }
-          },
-          "additionalProperties": false,
-          "default": {}
-        },
-        "adds": {
-          "type": "object",
-          "properties": {
-            "slots": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "dashboard-line",
-                  "variable-course",
-                  "portrait",
-                  "icon",
-                  "map-view",
-                  "graph-view",
-                  "settings-section",
-                  "scene-picture",
-                  "artifact-item"
-                ]
-              },
-              "default": []
-            },
-            "gives": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "dashboard-line",
-                  "variable-course",
-                  "portrait",
-                  "icon",
-                  "map-view",
-                  "graph-view",
-                  "settings-section",
-                  "scene-picture",
-                  "artifact-item"
-                ]
-              },
-              "default": []
-            }
-          },
-          "additionalProperties": false,
-          "default": {}
-        },
-        "fits": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          },
-          "default": {}
-        },
         "module": {
           "type": "string",
           "minLength": 1,
           "maxLength": 512
         },
-        "recommends": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string",
-            "minLength": 1
+        "gives": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,39}$"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "takes": {
+                "type": "string",
+                "enum": [
+                  "one",
+                  "many"
+                ],
+                "default": "one"
+              }
+            },
+            "required": [
+              "name",
+              "description"
+            ],
+            "additionalProperties": false
           },
-          "propertyNames": {
-            "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+          "default": []
+        },
+        "fills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "giver": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._:-]{0,99}$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^@[a-z0-9][a-z0-9_-]{0,38}\\/[a-z0-9][a-z0-9._:-]{0,99}$"
+                  }
+                ]
+              },
+              "slot": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,39}$"
+              }
+            },
+            "required": [
+              "giver",
+              "slot"
+            ],
+            "additionalProperties": false
           },
-          "default": {}
+          "default": []
+        },
+        "tunnels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "acts_on": {
+                "type": "object",
+                "properties": {
+                  "messages": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]*:[a-z0-9_.-]+$"
+                    },
+                    "default": []
+                  },
+                  "every": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "reads": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "default": [
+                  "*"
+                ]
+              },
+              "grants": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write",
+                        "spawn",
+                        "despawn"
+                      ]
+                    },
+                    "kind": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "*"
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_-]*:[a-z0-9_.-]+$"
+                        }
+                      ]
+                    },
+                    "field": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "default": "*"
+                    },
+                    "entity": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "action",
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                "default": []
+              },
+              "memory": {
+                "type": "boolean",
+                "default": true
+              },
+              "recommends": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "image_jobs": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.-]{0,63}$"
+                },
+                "default": []
+              }
+            },
+            "required": [
+              "name",
+              "description",
+              "acts_on"
+            ],
+            "additionalProperties": false
+          },
+          "default": []
         },
         "keeps": {
           "type": "array",
@@ -244,6 +210,31 @@
             "additionalProperties": false
           },
           "default": []
+        },
+        "check": {
+          "type": "object",
+          "properties": {
+            "reality": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9._:-]{0,99}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^@[a-z0-9][a-z0-9_-]{0,38}\\/[a-z0-9][a-z0-9._:-]{0,99}$"
+                }
+              ]
+            },
+            "ticks": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "default": 1440
+            }
+          },
+          "additionalProperties": false,
+          "default": {}
         }
       },
       "additionalProperties": false

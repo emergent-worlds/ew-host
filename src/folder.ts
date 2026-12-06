@@ -1,0 +1,168 @@
+/**
+ * The page's side of contract 1.0: what a pack's or module's screens use to reach the host and,
+ * through it, the engine. `connectHost` waits for the host's hello and returns a connection
+ * whose methods are the protocol's requests (`protocol.ts`).
+ */
+import { HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
+import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
+import { refusalError } from './refusal.js';
+import type { Transport } from './transport.js';
+
+type DOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+type Outgoing = DOmit<Extract<FolderMessage, { id: number }>, 'ew' | 'id'>;
+
+export interface HostConnection {
+  readonly hello: Hello;
+  query(query: string): Promise<QueryResult>;
+  entity(id: number): Promise<unknown>;
+  describe(): Promise<unknown>;
+  request(request: EngineRequest): Promise<unknown>;
+  forecast(ask: ForecastAsk): Promise<unknown>;
+  history(entity: number, kind: string, field: string): Promise<unknown>;
+  /** Subscribes to a query; `onRows` has the first rows, then what is added and removed after each tick. Returns the unsubscriber. */
+  subscribe(query: string, onRows: (rows: { columns: string[]; added: Value[][]; removed: Value[][] }) => void): Promise<() => void>;
+  onTick(listener: (tick: number, now: number) => void): () => void;
+  readFile(path: string): Promise<string>;
+  writeFile(path: string, data: string): Promise<void>;
+  listFiles(prefix: string): Promise<string[]>;
+  prefs(): Promise<Record<string, unknown>>;
+  setPrefs(prefs: Record<string, unknown>): Promise<void>;
+  copy(name?: string, folder?: string): Promise<CopyRecord>;
+  /** Sends a message to a tunnel; `onOutput` streams its reply until `done`. */
+  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean) => void): Promise<void>;
+  image(job: string, prompt: string, width: number, height: number): Promise<{ data: string; mime: string }>;
+  open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string): Promise<void>;
+  onDisplay(listener: (d: Display) => void): () => void;
+  onFrame(listener: (f: FrameInsets) => void): () => void;
+  onQuit(listener: () => void): () => void;
+  close(): void;
+}
+
+export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<HostConnection> {
+  return new Promise((resolve, reject) => {
+    let nextId = 1;
+    let sub = 1;
+    const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+    const rows = new Map<string, (r: { columns: string[]; added: Value[][]; removed: Value[][] }) => void>();
+    const outputs = new Map<string, (text: string, done: boolean) => void>();
+    const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>() };
+    let hello: Hello | null = null;
+    const timer = setTimeout(() => reject(new Error('the host did not say hello')), timeoutMs);
+
+    const call = (m: Outgoing): Promise<unknown> =>
+      new Promise((res, rej) => {
+        const id = nextId++;
+        pending.set(id, { resolve: res, reject: rej });
+        try {
+          transport.send({ ew: PROTOCOL_VERSION, id, ...m });
+        } catch (e) {
+          pending.delete(id);
+          rej(e as Error);
+        }
+      });
+    const add = <T>(set: Set<T>, l: T) => (set.add(l), () => void set.delete(l));
+
+    const off = transport.onMessage((raw) => {
+      const parsed = HostMessage.safeParse(raw);
+      if (!parsed.success) return;
+      const m = parsed.data;
+      switch (m.type) {
+        case 'hello':
+          if (hello) return;
+          hello = m;
+          clearTimeout(timer);
+          transport.send({ ew: PROTOCOL_VERSION, type: 'ready' });
+          resolve(connection(m));
+          return;
+        case 'reply': {
+          const p = pending.get(m.reply_to);
+          if (!p) return;
+          pending.delete(m.reply_to);
+          if (m.ok) p.resolve(m.result);
+          else p.reject(refusalError({ error: m.error, code: m.code, detail: m.detail as never }, 'the host refused'));
+          return;
+        }
+        case 'engine.rows':
+          rows.get(m.sub)?.({ columns: m.columns, added: m.added, removed: m.removed });
+          return;
+        case 'engine.tick':
+          listeners.tick.forEach((l) => l(m.tick, m.now));
+          return;
+        case 'tunnel.output':
+          outputs.get(m.tunnel)?.(m.text, m.done);
+          if (m.done) outputs.delete(m.tunnel);
+          return;
+        case 'display':
+          listeners.display.forEach((l) => l(m.display));
+          return;
+        case 'frame':
+          listeners.frame.forEach((l) => l(m.frame));
+          return;
+        case 'quit':
+          listeners.quit.forEach((l) => l());
+          close(new Error('the host asked the page to stop'));
+          return;
+      }
+    });
+    transport.onClose?.((e) => close(e));
+
+    let closed = false;
+    function close(error = new Error('the connection closed')) {
+      if (closed) return;
+      closed = true;
+      off();
+      clearTimeout(timer);
+      for (const p of pending.values()) p.reject(error);
+      pending.clear();
+      if (!hello) reject(error);
+    }
+
+    function connection(h: Hello): HostConnection {
+      return {
+        hello: h,
+        query: (query) => call({ type: 'engine.query', query }) as Promise<QueryResult>,
+        entity: (entity) => call({ type: 'engine.entity', entity }),
+        describe: () => call({ type: 'engine.describe' }),
+        request: (request) => call({ type: 'engine.request', request }),
+        forecast: (forecast) => call({ type: 'engine.forecast', forecast }),
+        history: (entity, kind, field) => call({ type: 'engine.history', entity, kind, field }),
+        subscribe: async (query, onRows) => {
+          const id = `s${sub++}`;
+          rows.set(id, onRows);
+          try {
+            await call({ type: 'engine.subscribe', sub: id, query });
+          } catch (e) {
+            rows.delete(id);
+            throw e;
+          }
+          return () => {
+            rows.delete(id);
+            if (!closed) transport.send({ ew: PROTOCOL_VERSION, type: 'engine.unsubscribe', sub: id });
+          };
+        },
+        onTick: (l) => add(listeners.tick, l),
+        readFile: async (path) => ((await call({ type: 'file.read', path })) as { data: string }).data,
+        writeFile: async (path, data) => void (await call({ type: 'file.write', path, data })),
+        listFiles: async (prefix) => ((await call({ type: 'file.list', prefix })) as { paths: string[] }).paths,
+        prefs: () => call({ type: 'prefs.get' }) as Promise<Record<string, unknown>>,
+        setPrefs: async (prefs) => void (await call({ type: 'prefs.set', prefs })),
+        copy: (name, folder) => call({ type: 'copy.request', ...(name ? { name } : {}), ...(folder ? { folder } : {}) }) as Promise<CopyRecord>,
+        tell: async (tunnel, text, onOutput) => {
+          outputs.set(tunnel, onOutput);
+          try {
+            await call({ type: 'tunnel.send', tunnel, text });
+          } catch (e) {
+            outputs.delete(tunnel);
+            throw e;
+          }
+        },
+        image: (job, prompt, width, height) => call({ type: 'image.request', job, prompt, width, height }) as Promise<{ data: string; mime: string }>,
+        open: async (surface, item) => void (await call({ type: 'app.open', surface, ...(item ? { item } : {}) })),
+        onDisplay: (l) => add(listeners.display, l),
+        onFrame: (l) => add(listeners.frame, l),
+        onQuit: (l) => add(listeners.quit, l),
+        close: () => close(),
+      };
+    }
+  });
+}

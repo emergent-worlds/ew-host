@@ -1,7 +1,7 @@
 {
   "name": "@emergent-worlds/host",
-  "version": "0.3.15",
-  "description": "The host contract of Emergent Worlds: the manifest, interface, and contract schemas, the message vocabulary between a folder and its host, the resolver of uses, and the compatibility marks.",
+  "version": "1.0.0",
+  "description": "The host contract of Emergent Worlds, 1.0: for the Emergence Engine 2. The manifest, structure and contract schemas, the message vocabulary between a folder's page and its host, the engine relay and requester admin, the compatibility marks, reconciliation and the check before listing.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -11,13 +11,21 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./loader": {
-      "types": "./dist/loader.d.ts",
-      "import": "./dist/loader.js"
-    },
     "./protocol": {
       "types": "./dist/protocol.d.ts",
       "import": "./dist/protocol.js"
+    },
+    "./host": {
+      "types": "./dist/host.d.ts",
+      "import": "./dist/host.js"
+    },
+    "./folder": {
+      "types": "./dist/folder.d.ts",
+      "import": "./dist/folder.js"
+    },
+    "./engine": {
+      "types": "./dist/engine.d.ts",
+      "import": "./dist/engine.js"
     },
     "./port": {
       "types": "./dist/port.d.ts",
@@ -36,7 +44,6 @@
     "build": "tsc -p tsconfig.build.json && node scripts/emit-schemas.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check:worker": "pnpm build && node scripts/worker-check.mjs",
     "check:runtime-workers": "node scripts/check-runtime-worker.mjs && bun scripts/check-runtime-worker.mjs",
     "prepare": "tsc -p tsconfig.build.json"
   },

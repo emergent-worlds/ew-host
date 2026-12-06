@@ -1,13 +1,10 @@
 /**
- * A folder's own port: the envelope a folder's page uses to call its core, which
- * runs in a worker in the frame and holds the engine (the plan, Section 3.2; the
- * wave 2 design, D4). The engine's nine calls ride it under their own names
- * (`load`, `save`, `advance`, `input`, `read`, `query`, `explain`, `forecast`,
- * `change`), and a pack adds calls of its own under a prefix it chooses. The host
- * contract never rides this port: it terminates in the core.
+ * A folder's own port: an envelope a folder uses between its own parts, such as a page and a
+ * remote page, or a module and the module it hosts. Calls carry names of the folder's choosing.
+ * The host contract never rides this port.
  */
 import { z } from 'zod';
-import type { Transport } from './bridge.js';
+import type { Transport } from './transport.js';
 
 export const PORT_VERSION = 1 as const;
 

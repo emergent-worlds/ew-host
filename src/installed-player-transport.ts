@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Transport } from './bridge.js';
+import type { Transport } from './transport.js';
 import { SOCKET_FRAME_BYTES } from './loopback.js';
 import { PortCall, PortNotice, PortReply } from './port.js';
 
