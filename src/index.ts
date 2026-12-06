@@ -10,6 +10,7 @@ export * from './protocol.js';
 export { HostBridge } from './host.js';
 export type { HostHandlers, BridgeOptions } from './host.js';
 export { connectHost } from './folder.js';
+export { framePort, connectFrame } from './frame.js';
 export type { HostConnection } from './folder.js';
 export * from './marks.js';
 export * from './reconcile.js';
