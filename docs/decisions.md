@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-06 1.2: a page in the App's frame takes its port with `framePort`
+
+**Decision.** Contract 1.x gains `framePort` and `connectFrame`: the page's side of the App's handoff, one `MessagePort` posted by the parent with `{ ewHost: 1 }` once the sandboxed frame loads. `connectFrame` connects the page's `HostConnection` over it.
+
+**Alternatives.** Leaving each page to write its own listener, which would let a page take a port from a source other than its parent.
+
+**Rationale.** 1.0 was cut from 0.3 without the loader, so an engine 2 page had `connectHost` and no way to get the transport the App hands it (command-center #731, stage D).
+
 ## 2026-12-06 1.1: the engine port, and the engine messages over a socket
 
 **Decision.** The bridge takes an `EnginePort`, which `EngineRelay` implements over the engine's HTTP API and `socketEngine` over a socket to a server that holds the engine; `serveEngine` is the server's side. Additive, so 1.1.0.
