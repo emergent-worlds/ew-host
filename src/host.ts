@@ -10,7 +10,7 @@
 import { FolderMessage, HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
-import { EngineRelay, EngineRefusal, type Rows } from './engine.js';
+import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
 import { HostRefusal, refusalFields } from './refusal.js';
 import type { Transport } from './transport.js';
 
@@ -37,7 +37,7 @@ export interface BridgeOptions {
   manifest: Manifest;
   contract?: FolderContract;
   /** The folder's relay to the engine, under its own requester; absent means no engine messages. */
-  engine?: EngineRelay;
+  engine?: EnginePort;
   handlers?: HostHandlers;
   reality: { name: string; version: string };
   display: Display;

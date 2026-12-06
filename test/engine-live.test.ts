@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { connectHost, EngineRelay, HostBridge, Manifest, pairedTransports, RequesterAdmin, requestersFor, type HostConnection } from '../src/index.js';
+import { connectHost, EngineRelay, HostBridge, Manifest, pairedTransports, RequesterAdmin, requestersFor, serveEngine, socketEngine, type HostConnection } from '../src/index.js';
 
 const SERVER = process.env.EE_SERVER ?? resolve(__dirname, '../../emergence-engine-rs/target/debug/emergence-server');
 const REALITY = resolve(__dirname, '../../emergence-engine-rs/realities/salt-harbor');
@@ -102,6 +102,22 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
       void conn.subscribe('ew:metadata(E, name: N)', (rows) => done(rows.added.length));
     });
     expect(got).toBeGreaterThan(5);
+  });
+
+  it('reaches the engine through a server over a socket, as the App does for a Reality in the cloud', async () => {
+    // The server holds the folder's requester; the App holds only the socket.
+    const [appSide, serverSide] = pairedTransports();
+    const stop = serveEngine(serverSide, relay);
+    const engine = socketEngine(appSide);
+    const [hostSide, pageSide] = pairedTransports();
+    const b = new HostBridge(hostSide, { manifest: page, engine, reality: { name: 'Salt Harbor', version: '2.0.0' }, display, frame });
+    const c = await connectHost(pageSide);
+    expect((await c.query('ew:metadata(E, name: N)')).rows.length).toBeGreaterThan(5);
+    await expect(c.request({ commands: [{ op: 'despawn', entity: 1 }], whole: false })).rejects.toMatchObject({ code: 'engine_refused' });
+    const got = await new Promise<number>((done) => void c.subscribe('ew:metadata(E, name: N)', (r) => done(r.added.length)));
+    expect(got).toBeGreaterThan(5);
+    b.close();
+    stop();
   });
 
   it('lists the requester without its token, and revokes it at once', async () => {
