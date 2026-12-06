@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-06 1.4: the host's connection can ask the server to save now
+
+**Decision.** `serveEngine` takes an optional `save` answerer and `socketEngine` gains `save(reason)`, which asks the server holding the engine to save the Reality's running state into its folder now and returns the version. A server gives `save` only to the host's connection.
+
+**Alternatives.** Waiting for the server's interval save, which leaves a build with no version to record at the end of each level.
+
+**Rationale.** A build on engine 2 records a version after each level, as an engine 1 build does (command-center #731, stage E).
+
 ## 2026-12-06 1.3: the terminal agent's connection carries the engine's own API
 
 **Decision.** `serveEngine` takes an optional `raw` answerer, and `socketEngine` gains `raw(call)`: a call to the engine's own API (`GET`, `POST` or `DELETE` on a path under `/api/`), answered with its status and body. A server gives `raw` only to the connection that speaks for the terminal agent; a page's connection refuses it.

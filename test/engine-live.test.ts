@@ -139,6 +139,17 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
     stopPage();
   });
 
+  it('saves on request for the host’s connection only', async () => {
+    const [appSide, serverSide] = pairedTransports();
+    const stop = serveEngine(serverSide, relay, { save: async (reason) => ({ version: `v-${reason}` }) });
+    expect(await socketEngine(appSide).save('build level 1')).toEqual({ version: 'v-build level 1' });
+    stop();
+    const [pageApp, pageServer] = pairedTransports();
+    const stopPage = serveEngine(pageServer, relay);
+    await expect(socketEngine(pageApp).save('x')).rejects.toThrow('does not save');
+    stopPage();
+  });
+
   it('lists the requester without its token, and revokes it at once', async () => {
     const listed = (await admin.list()).find((r) => r.id === id);
     expect(listed?.name).toBe('harbour-ledger');
