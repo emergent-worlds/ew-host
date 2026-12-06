@@ -23,14 +23,20 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('subscribe'), args: z.object({ sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
-  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional() }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), as: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64).optional() }) }),
 ]);
 
-/** One call to the engine's own API, as the terminal agent makes it (the server answers it under the agent's requester). */
+/**
+ * One call to the engine's own API, as the terminal agent makes it (the server answers it under the
+ * agent's requester), or as one of the connection's folder's tunnels (`as`, 1.5), which the server
+ * answers under that tunnel's requester, with the grants the folder's contract gives it.
+ */
 export interface RawCall {
   method: 'GET' | 'POST' | 'DELETE';
   path: string;
   body?: string;
+  /** A tunnel of the connection's folder, by its name in the folder's contract. */
+  as?: string;
 }
 export interface RawReply {
   status: number;
@@ -173,7 +179,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
       tick = l;
     },
     save: (reason) => call('save', { reason }) as Promise<{ version: string }>,
-    raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }) }) as Promise<RawReply>,
+    raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,
     close: () => {
       off();
       for (const p of pending.values()) (clearTimeout(p.timer), p.reject(new Error('the connection closed')));
