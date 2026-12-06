@@ -22,6 +22,7 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('history'), args: z.object({ entity: z.number().int().nonnegative(), kind: z.string().min(1), field: z.string().min(1) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('subscribe'), args: z.object({ sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional() }) }),
 ]);
 
@@ -43,6 +44,11 @@ export interface ServeOptions {
    * are refused.
    */
   raw?(call: RawCall): Promise<RawReply>;
+  /**
+   * Saves the Reality's running state into its folder now and returns the version, for the host's
+   * connection (a build saves after each level). Absent, save calls are refused.
+   */
+  save?(reason: string): Promise<{ version: string }>;
 }
 export type EngineSocketCall = z.infer<typeof Call>;
 
@@ -86,6 +92,10 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           engine.unsubscribe(m.args.sub);
           result = { unsubscribed: m.args.sub };
           break;
+        case 'save':
+          if (!options.save) throw new Error('this connection does not save the Reality');
+          result = await options.save(m.args.reason);
+          break;
         case 'raw':
           if (!options.raw) throw new Error('this connection does not reach the engine’s own API');
           result = await options.raw(m.args);
@@ -107,6 +117,7 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
 /** The App's side of a socket engine: the folder's port, and the engine's own API where the server allows it. */
 export interface SocketEngine extends EnginePort {
   raw(call: RawCall): Promise<RawReply>;
+  save(reason: string): Promise<{ version: string }>;
 }
 
 /** The App's side: an `EnginePort` over a socket to the server that holds the engine. */
@@ -161,6 +172,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
     onTick: (l) => {
       tick = l;
     },
+    save: (reason) => call('save', { reason }) as Promise<{ version: string }>,
     raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }) }) as Promise<RawReply>,
     close: () => {
       off();
