@@ -1,6 +1,6 @@
 # Runtime worker transport
 
-E11's server and hidden runner can adapt a worker with `workerTransport(worker)`, then pass that transport to an explicit core `HostBridge`. The worker's core uses `connectCore` over its own parent endpoint. The adapter is an in-process transport, not a sandbox, a worker launcher, or a loader for an engine.
+A host that runs part of a folder in a worker can adapt the worker with `workerTransport(worker)` and pass that transport to whatever speaks over it. Under contract 1.0 a pack has no core worker; the engine runs every Reality. The adapter is an in-process transport, not a sandbox, a worker launcher, or a loader for an engine.
 
 The adapter supports Node's `message`, `messageerror`, `error`, and `exit` event-emitter API and Bun's `message`, `messageerror`, `error`, and `close` EventTarget API. Node passes the payload directly; Bun places it in `MessageEvent.data`. Shipped code uses structural endpoint types and no runtime-specific imports. Node and DOM Worker types are checked by TypeScript; Bun's native Worker is exercised at runtime.
 

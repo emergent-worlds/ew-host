@@ -1,16 +1,26 @@
+/**
+ * @emergent-worlds/host 1.0: the host contract for the Emergence Engine 2 and its settled layers
+ * (the files and host contract page). Contract 0.3, for engine 1, is kept on the `0.3` branch.
+ */
 export * from './manifest.js';
-export * from './interface.js';
-export * from './marks.js';
+export * from './structure.js';
+export * from './contract.js';
+export * from './engine.js';
 export * from './protocol.js';
-export { HostBridge, portTransport } from './bridge.js';
+export { HostBridge } from './host.js';
+export type { HostHandlers, BridgeOptions } from './host.js';
+export { connectHost } from './folder.js';
+export type { HostConnection } from './folder.js';
+export * from './marks.js';
+export * from './reconcile.js';
+export * from './listing-check.js';
+export { portTransport, pairedTransports } from './transport.js';
+export type { Transport } from './transport.js';
+
 export { installJourneysHooks, answerFrameRequest, frameQuery } from './journeys.js';
 export type { FrameSelector, FrameMethod } from './journeys.js';
-export type { Transport, HostHandlers } from './bridge.js';
 export { callPort, servePort, PORT_VERSION, PortCall, PortNotice, PortReply } from './port.js';
 export type { PortClient, PortServer } from './port.js';
-
-export { endpointReceives, endpointSends } from './endpoints.js';
-export type { EndpointFamily } from './endpoints.js';
 export { loopbackTransport, SOCKET_FRAME_BYTES } from './loopback.js';
 export { splitInstalledPlayerTransport } from './installed-player-transport.js';
 export type { LoopbackOptions, SocketLike } from './loopback.js';
@@ -21,20 +31,5 @@ export * from './remote-player-projection.js';
 export { remotePort } from './remote.js';
 export type { RemotePort, RemotePortOptions, RemoteState, RemoteControl, RemoteRequestOptions, RemoteAgentResult } from './remote.js';
 export { HostRefusal, HostRefusalError, RefusalDetail } from './refusal.js';
-
 export { BuildFile, BuildList, SignedBuild, canonicalBuildList, parseBuildList, portablePath } from './builds.js';
 export { serverAddress } from './address.js';
-
-export * from './studio-validation.js';
-export * from './mechanic-source.js';
-export * from './studio-render.js';
-export * from './studio-scenario.js';
-
-export * from './studio-sampling.js';
-
-export * from './engine-selection.js';
-
-export * from './component-selection.js';
-
-export * from './scoped-transactions.js';
-export type {StudioAuthoringSession, StudioAuthoringPorts} from './studio-authoring.js';

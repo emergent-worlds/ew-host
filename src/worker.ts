@@ -1,5 +1,5 @@
 /** E11: adapt a runtime worker to the same host contract. This is not a sandbox. */
-import type { Transport } from './bridge.js';
+import type { Transport } from './transport.js';
 
 /** Node's worker_threads Worker. No Node import reaches browser consumers. */
 export interface NodeWorkerEndpoint {

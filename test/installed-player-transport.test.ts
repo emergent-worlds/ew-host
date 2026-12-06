@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { Manifest, splitInstalledPlayerTransport, type Transport } from '../src/index.js';
 
-it('requires a web page and installed server before the native projection replaces a headless module', () => {
-  const manifest = { name: 'Counter', kind: 'reality', version: '1.0.0', owner: '@mercerpress', asks: { players: 2 } };
+it('pairs the native projection only with a web page and an installed server build', () => {
+  const manifest = { name: 'counter', kind: 'reality', version: '1.0.0', owner: '@mercerpress', engine: '^2', asks: { players: 2 } };
   const entry = { web: 'page.html', installs: { server: 'build/server' } };
-  expect(Manifest.safeParse({ ...manifest, entry }).success).toBe(false);
+  expect(Manifest.safeParse({ ...manifest, entry }).success).toBe(true);
   expect(Manifest.safeParse({ ...manifest, entry: { ...entry, playerProjection: 'ew.remote-player.v1' } }).success).toBe(true);
   expect(Manifest.safeParse({ ...manifest, entry: { web: 'page.html', playerProjection: 'ew.remote-player.v1' } }).success).toBe(false);
   expect(Manifest.safeParse({ ...manifest, entry: { installs: entry.installs, playerProjection: 'ew.remote-player.v1' } }).success).toBe(false);

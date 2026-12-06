@@ -1,0 +1,281 @@
+/**
+ * The Emergence Engine as contract 1.0 names it (H2, H3, H4; the files and host contract page,
+ * Sections 3 and 6).
+ *
+ * Every Reality runs on the one engine. Contract 0.3's engine interface and its nine calls are
+ * replaced by the engine's own API, whose types are the JSON Schema generated from its Rust
+ * types (`emergence-engine-rs/schema/engine-api.json`). This module does not copy that API; it
+ * gives a host three things:
+ *
+ * - the engine's declaration, which only the Emergence Engine's own release fills;
+ * - an admin client, with which the owner's host makes a requester for each running folder
+ *   with exactly the grants it declared, and revokes it;
+ * - a relay, which answers a folder's engine messages through the engine's HTTP API and live
+ *   feed under that folder's requester, so the folder never holds a token and the engine
+ *   records every change under the folder's name.
+ */
+import { z } from 'zod';
+import semver from 'semver';
+import type { Grant } from './manifest.js';
+import type { FolderContract, TunnelDecl } from './contract.js';
+import type { Manifest } from './manifest.js';
+
+/* ---------- The declaration ---------- */
+
+export const ENGINE_PROTOCOL = 'ew.engine.v2' as const;
+
+/** The systems the engine is built for (D5): native, with no WebAssembly target. */
+export const EngineTarget = z.enum(['linux-x64', 'linux-arm64', 'macos-arm64', 'macos-x64', 'windows-x64']);
+export type EngineTarget = z.infer<typeof EngineTarget>;
+
+/** What the engine's release declares: its version, its protocol, and its executable per target. */
+export const EngineDeclaration = z
+  .object({
+    name: z.literal('emergence-engine'),
+    version: z.string().refine((v) => semver.valid(v) !== null, 'a version is semver'),
+    protocol: z.literal(ENGINE_PROTOCOL),
+    builds: z.record(EngineTarget, z.string().min(1)).default({}),
+  })
+  .strict();
+export type EngineDeclaration = z.infer<typeof EngineDeclaration>;
+
+/** Whether a folder's engine range admits an engine version. */
+export function engineFits(range: string | undefined, version: string): boolean {
+  if (range === undefined) return true;
+  return semver.satisfies(version, range, { includePrerelease: true });
+}
+
+/* ---------- The engine's types, as the relay carries them ---------- */
+
+/** A value, tagged as the engine writes it: `{ "t": "float", "v": 3 }`. */
+export const Value = z.object({ t: z.string(), v: z.unknown().optional() }).passthrough();
+export type Value = z.infer<typeof Value>;
+
+/** A command, as the engine's API takes it: `{ "op": "set", ... }`. The engine checks the rest. */
+export const Command = z.object({ op: z.string().min(1) }).passthrough();
+export type Command = z.infer<typeof Command>;
+
+/** A request: commands applied together at the end of the next tick. */
+export const EngineRequest = z
+  .object({
+    commands: z.array(Command).min(1),
+    when: z.string().optional(),
+    whole: z.boolean().default(false),
+    id: z.string().max(200).optional(),
+  })
+  .strict();
+export type EngineRequest = z.infer<typeof EngineRequest>;
+
+export const QueryResult = z.object({ columns: z.array(z.string()), rows: z.array(z.array(Value)) });
+export type QueryResult = z.infer<typeof QueryResult>;
+
+/** A forecast: the copies run with and without the change, over several seeds. */
+export const ForecastAsk = z
+  .object({
+    query: z.string().min(1),
+    ticks: z.number().int().positive().max(100_000),
+    seeds: z.array(z.number().int().nonnegative()).default([]),
+    changes: z.array(Command).default([]),
+  })
+  .strict();
+export type ForecastAsk = z.infer<typeof ForecastAsk>;
+
+/** One update of a live subscription: rows added and removed since the last. */
+export interface Rows {
+  id: string;
+  columns: string[];
+  added: Value[][];
+  removed: Value[][];
+}
+
+/* ---------- Requesters and grants ---------- */
+
+/** What the host asks the engine to make for a running folder. */
+export interface RequesterAsk {
+  name: string;
+  role: 'page' | 'module' | 'tunnel' | 'agent' | 'person';
+  grants: Grant[];
+}
+
+/**
+ * The requesters a folder runs as: one for its screens, with the grants its manifest asks, and
+ * one for each tunnel it declares and its manifest names under `models.tunnels`, with the
+ * tunnel's reads and grants. A tunnel the manifest does not name is not run.
+ */
+export function requestersFor(manifest: Manifest, contract?: FolderContract): RequesterAsk[] {
+  const out: RequesterAsk[] = [];
+  const role = manifest.kind === 'module' ? 'module' : 'page';
+  out.push({ name: manifest.name, role, grants: manifest.asks?.grants ?? [] });
+  const named = new Set(manifest.asks?.models?.tunnels ?? []);
+  for (const t of contract?.tunnels ?? []) {
+    if (!named.has(t.name)) continue;
+    out.push({ name: `${manifest.name}/${t.name}`, role: 'tunnel', grants: tunnelGrants(t) });
+  }
+  return out;
+}
+
+export function tunnelGrants(t: TunnelDecl): Grant[] {
+  const reads: Grant[] = t.reads.map((kind) => ({ action: 'read', kind, field: '*' }) as Grant);
+  return [...reads, ...t.grants];
+}
+
+/** Where a host reaches a Reality's engine, and as whom. */
+export interface EngineEndpoint {
+  /** The engine server's base address, such as http://127.0.0.1:7421. */
+  url: string;
+  token: string;
+  fetch?: typeof fetch;
+  /** A WebSocket constructor, where the platform has no global one. */
+  WebSocket?: new (url: string) => WebSocketLike;
+}
+
+export interface WebSocketLike {
+  send(data: string): void;
+  close(): void;
+  onmessage: ((e: { data: unknown }) => void) | null;
+  onopen: (() => void) | null;
+  onclose: (() => void) | null;
+  onerror: ((e: unknown) => void) | null;
+  readyState: number;
+}
+
+/** A refusal from the engine, with what it gave as the reasons. */
+export class EngineRefusal extends Error {
+  constructor(
+    readonly status: number,
+    readonly problems: string[],
+  ) {
+    super(problems.join('; ') || `the engine answered ${status}`);
+    this.name = 'EngineRefusal';
+  }
+}
+
+async function call(ep: EngineEndpoint, method: string, path: string, body?: unknown): Promise<unknown> {
+  const f = ep.fetch ?? fetch;
+  const res = await f(ep.url.replace(/\/$/, '') + path, {
+    method,
+    headers: { authorization: `Bearer ${ep.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data: unknown = undefined;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) {
+    const d = data as { error?: string; errors?: string[] } | undefined;
+    throw new EngineRefusal(res.status, d?.errors ?? (d?.error ? [d.error] : [String(text).slice(0, 300)]));
+  }
+  return data;
+}
+
+/** The owner's host managing the requesters of a Reality's running folders. */
+export class RequesterAdmin {
+  constructor(private readonly owner: EngineEndpoint) {}
+
+  /** Makes the requester, or gives the existing one of that name and role these grants afresh; returns its new token. */
+  async add(ask: RequesterAsk): Promise<{ id: number; token: string }> {
+    const r = (await call(this.owner, 'POST', '/api/requesters', ask)) as { id: number; token: string };
+    return { id: r.id, token: r.token };
+  }
+
+  /** Revokes a requester: its grants go at once and its tokens stop working. */
+  async revoke(id: number): Promise<void> {
+    await call(this.owner, 'DELETE', `/api/requesters/${id}`);
+  }
+
+  async list(): Promise<{ id: number; name: string; role: string; grants: { action: string; kind: string; field: string; entity: number | null }[] }[]> {
+    return ((await call(this.owner, 'GET', '/api/requesters')) as { requesters: never[] }).requesters;
+  }
+}
+
+/**
+ * A folder's way to the engine, held by the host. Each method is one of the engine messages of
+ * the protocol (`protocol.ts`), answered under the folder's own requester.
+ */
+export class EngineRelay {
+  private socket: WebSocketLike | null = null;
+  private opening: Promise<WebSocketLike> | null = null;
+  private readonly subs = new Map<string, { query: string; onRows: (r: Rows) => void }>();
+  private tickListener: ((tick: number, now: number) => void) | null = null;
+
+  constructor(private readonly ep: EngineEndpoint) {}
+
+  query(query: string): Promise<QueryResult> {
+    return call(this.ep, 'POST', '/api/query', { query }) as Promise<QueryResult>;
+  }
+  entity(id: number): Promise<unknown> {
+    return call(this.ep, 'GET', `/api/entity/${id}`);
+  }
+  describe(): Promise<unknown> {
+    return call(this.ep, 'GET', '/api/describe');
+  }
+  request(request: EngineRequest): Promise<unknown> {
+    return call(this.ep, 'POST', '/api/request', EngineRequest.parse(request));
+  }
+  forecast(ask: ForecastAsk): Promise<unknown> {
+    return call(this.ep, 'POST', '/api/forecast', ForecastAsk.parse(ask));
+  }
+  history(entity: number, kind: string, field: string): Promise<unknown> {
+    const q = new URLSearchParams({ entity: String(entity), kind, field });
+    return call(this.ep, 'GET', `/api/history?${q}`);
+  }
+
+  /** Calls `onTick` on every tick while any subscription is open. */
+  onTick(listener: ((tick: number, now: number) => void) | null): void {
+    this.tickListener = listener;
+  }
+
+  /** Subscribes to a query: the first rows at once, then what is added and removed after each tick. */
+  async subscribe(id: string, query: string, onRows: (r: Rows) => void): Promise<void> {
+    this.subs.set(id, { query, onRows });
+    const ws = await this.open();
+    ws.send(JSON.stringify({ subscribe: { id, query } }));
+  }
+
+  unsubscribe(id: string): void {
+    this.subs.delete(id);
+    if (this.socket && this.socket.readyState === 1) this.socket.send(JSON.stringify({ unsubscribe: { id } }));
+    if (this.subs.size === 0) this.close();
+  }
+
+  close(): void {
+    this.subs.clear();
+    this.socket?.close();
+    this.socket = null;
+    this.opening = null;
+  }
+
+  private open(): Promise<WebSocketLike> {
+    if (this.socket && this.socket.readyState === 1) return Promise.resolve(this.socket);
+    if (this.opening) return this.opening;
+    const Ctor = this.ep.WebSocket ?? (globalThis as unknown as { WebSocket?: new (url: string) => WebSocketLike }).WebSocket;
+    if (!Ctor) return Promise.reject(new Error('this platform has no WebSocket; pass one in the endpoint'));
+    const url = this.ep.url.replace(/^http/, 'ws').replace(/\/$/, '') + `/api/live?token=${encodeURIComponent(this.ep.token)}`;
+    this.opening = new Promise((resolve, reject) => {
+      const ws = new Ctor(url);
+      ws.onopen = () => {
+        this.socket = ws;
+        resolve(ws);
+      };
+      ws.onerror = (e) => reject(e instanceof Error ? e : new Error('the live feed could not open'));
+      ws.onclose = () => {
+        if (this.socket === ws) this.socket = null;
+        this.opening = null;
+      };
+      ws.onmessage = (e) => {
+        let m: { type?: string; id?: string; columns?: string[]; added?: Value[][]; removed?: Value[][]; tick?: number; now?: number };
+        try {
+          m = JSON.parse(String(e.data));
+        } catch {
+          return;
+        }
+        if (m.type === 'tick' && this.tickListener) this.tickListener(m.tick ?? 0, m.now ?? 0);
+        if (m.type === 'rows' && m.id) this.subs.get(m.id)?.onRows({ id: m.id, columns: m.columns ?? [], added: m.added ?? [], removed: m.removed ?? [] });
+      };
+    });
+    return this.opening;
+  }
+}

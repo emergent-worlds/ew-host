@@ -12,7 +12,7 @@ The four channels are folder port, input, agent, and control. These envelopes do
 
 ## The page client
 
-`remotePort(url, options)`, exported from the package root and `host/loader`, returns the local port's `call`, `on`, and `close` surface, with `ready`, `state`, `lastSeq`, `reconnect`, `input`, `ask`, and `decide`. It does not start a core. Supply the initial join token and an `installSnapshot(notices, seq, signal)` callback that replaces the page's projection. That callback consumes the snapshot notices; ordinary sequenced notices go through `on`. Await `ready` before issuing new requests.
+`remotePort(url, options)`, exported from the package root, returns the local port's `call`, `on`, and `close` surface, with `ready`, `state`, `lastSeq`, `reconnect`, `input`, `ask`, and `decide`. It does not start a core. Supply the initial join token and an `installSnapshot(notices, seq, signal)` callback that replaces the page's projection. That callback consumes the snapshot notices; ordinary sequenced notices go through `on`. Await `ready` before issuing new requests.
 
 The snapshot installer may prepare asynchronously, but must check its attempt signal before committing page state. Replacing a socket aborts that signal and abandons the old wait, so a stalled installer does not block the new synchronization. Generation checks prevent an old completion from advancing sequence or acknowledging state. The library cannot prevent arbitrary application code from mutating its own UI after ignoring cancellation. A rejected installer or notice handler closes the connection without acknowledging partial state.
 

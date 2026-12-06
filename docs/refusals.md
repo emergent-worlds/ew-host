@@ -1,5 +1,7 @@
 # Structured host refusals
 
+Under contract 1.0 the page's bridge (`host.ts`) answers a refused request with `ok: false`, the reason in `error`, and a `code`: `malformed` (the message does not fit the vocabulary), `not_asked` (the manifest or contract never asked for it), `not_kept` (a file outside the prefixes the contract keeps), `no_engine`, `unavailable` (the host offers no handler for it here), or `engine_refused`, whose `detail` carries the engine's status and its reasons. The rest of this page describes the codes contract 0.3's model route and core used, kept for its consumers.
+
 Failed privileged host-contract replies retain their existing `error` text and may also include `code` and `detail`. A code is a nonempty string; detail is a JSON object. Older text-only replies and successful replies remain valid. This is the permanent files record's structured-refusal clarification, committed in `b3fd2ad46e` before implementation.
 
 `HostRefusal(code, message, detail?)` extends Error and is exported from the package root and loader. `HostRefusalError` is an alias of the same class. The loader reconstructs this typed error when a reply has code or detail. A legacy text-only reply still rejects with Error and its original message. The host bridge also preserves a folder handler's explicit fields when receiving a refused host request.

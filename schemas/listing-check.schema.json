@@ -1,0 +1,74 @@
+{
+  "$ref": "#/definitions/listing-check",
+  "definitions": {
+    "listing-check": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "reality": {
+          "type": "string"
+        },
+        "ran": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "asked": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "load",
+                  "refusal",
+                  "error",
+                  "reach"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              },
+              "tick": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "kind",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "review": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "item",
+        "version",
+        "reality",
+        "ran",
+        "asked",
+        "findings",
+        "review"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}
