@@ -13,6 +13,19 @@ import { z } from 'zod';
 import { EngineRefusal, EngineRequest, ForecastAsk, type EnginePort, type QueryResult, type Rows } from './engine.js';
 import type { Transport } from './transport.js';
 
+/** The largest file a connection may write into the running Reality's folder (1.6). */
+export const WRITE_MAX = 8 * 1024 * 1024;
+/**
+ * A path a connection may write: within the folder, and neither the engine's running state (`state/`, which the
+ * engine writes when it saves) nor the manifest (which the session was resolved from).
+ */
+export const WritablePath = z
+  .string()
+  .min(1)
+  .max(512)
+  .refine((p) => !p.startsWith('/') && !/[\\\u0000-\u001f]/.test(p) && p.split('/').every((part) => part !== '' && part !== '.' && part !== '..'), 'a path within the folder')
+  .refine((p) => !p.startsWith('state/') && p !== 'manifest.json', 'not the running state or the manifest');
+
 const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('query'), args: z.object({ query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('entity'), args: z.object({ entity: z.number().int().nonnegative() }) }),
@@ -23,6 +36,7 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('subscribe'), args: z.object({ sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('write'), args: z.object({ path: WritablePath, data: z.string().max(Math.ceil(WRITE_MAX / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), as: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64).optional() }) }),
 ]);
 
@@ -55,6 +69,11 @@ export interface ServeOptions {
    * connection (a build saves after each level). Absent, save calls are refused.
    */
   save?(reason: string): Promise<{ version: string }>;
+  /**
+   * Writes a file into the running Reality's folder, kept with its next save, for the host's connection (1.6): a
+   * sound or a picture a person adds in Studio while the Reality runs. Absent, write calls are refused.
+   */
+  write?(path: string, data: Uint8Array): Promise<void>;
 }
 export type EngineSocketCall = z.infer<typeof Call>;
 
@@ -102,6 +121,14 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           if (!options.save) throw new Error('this connection does not save the Reality');
           result = await options.save(m.args.reason);
           break;
+        case 'write': {
+          if (!options.write) throw new Error('this connection does not write the Reality’s files');
+          const bytes = Uint8Array.from(atob(m.args.data), (c) => c.charCodeAt(0));
+          if (bytes.length > WRITE_MAX) throw new Error('a file written is at most 8 MiB');
+          await options.write(m.args.path, bytes);
+          result = { written: m.args.path };
+          break;
+        }
         case 'raw':
           if (!options.raw) throw new Error('this connection does not reach the engine’s own API');
           result = await options.raw(m.args);
@@ -124,6 +151,8 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
 export interface SocketEngine extends EnginePort {
   raw(call: RawCall): Promise<RawReply>;
   save(reason: string): Promise<{ version: string }>;
+  /** Writes a file into the running Reality's folder, kept with its next save (1.6); absent where the engine runs no server. */
+  write?(path: string, data: Uint8Array): Promise<void>;
 }
 
 /** The App's side: an `EnginePort` over a socket to the server that holds the engine. */
@@ -179,6 +208,11 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
       tick = l;
     },
     save: (reason) => call('save', { reason }) as Promise<{ version: string }>,
+    write: async (path, data) => {
+      let text = '';
+      for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
+      await call('write', { path, data: btoa(text) });
+    },
     raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,
     close: () => {
       off();
