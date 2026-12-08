@@ -158,6 +158,23 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
     stopPage();
   });
 
+  it('writes a file into the running Reality for the host’s connection only, never its state or manifest (1.6)', async () => {
+    const [appSide, serverSide] = pairedTransports();
+    const written: [string, string][] = [];
+    const stop = serveEngine(serverSide, relay, { write: async (path, data) => void written.push([path, new TextDecoder().decode(data)]) });
+    const host = socketEngine(appSide);
+    await host.write!('audio/harbour.txt', new TextEncoder().encode('waves'));
+    expect(written).toEqual([['audio/harbour.txt', 'waves']]);
+    await expect(host.write!('state/reality.json', new Uint8Array(1))).rejects.toThrow();
+    await expect(host.write!('manifest.json', new Uint8Array(1))).rejects.toThrow();
+    await expect(host.write!('../outside', new Uint8Array(1))).rejects.toThrow();
+    stop();
+    const [pageApp, pageServer] = pairedTransports();
+    const stopPage = serveEngine(pageServer, relay);
+    await expect(socketEngine(pageApp).write!('audio/x.ogg', new Uint8Array(1))).rejects.toThrow('does not write');
+    stopPage();
+  });
+
   it('lists the requester without its token, and revokes it at once', async () => {
     const listed = (await admin.list()).find((r) => r.id === id);
     expect(listed?.name).toBe('harbour-ledger');

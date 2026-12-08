@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-08 1.6: the host's connection can write a file into the running Reality
+
+**Decision.** The engine socket gains `write`: a path within the folder, other than `state/` and `manifest.json`, and the file's bytes (at most 8 MiB, in base64). A server answers it only for the host's connection, writing the file into the running Reality's folder so its next save keeps it; `SocketEngine.write` is optional, since an engine that runs beside the App has no server.
+
+**Alternatives.** Committing the file to the folder beside the running session, which the session's next save drops, since it saves the files it started with; or closing the session, committing the file and opening it again, which races the session's last save.
+
+**Rationale.** A person adds sounds to a Reality in Studio while it runs, for a module that plays them (command-center #688, stage E).
+
 ## 2026-12-06 1.5: a raw call may speak as one of the folder's tunnels
 
 **Decision.** `RawCall` gains `as`, the name of a tunnel of the connection's folder. A server answers such a call under that tunnel's requester (the folder's name, a slash and the tunnel's), whose grants are the tunnel's reads and grants in the folder's contract, and refuses it when the folder runs no tunnel by that name. Without `as`, a raw call is answered under the agent's requester as in 1.3.
