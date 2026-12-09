@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-09 1.7: the host's connection can remove a file from the running Reality
+
+**Decision.** The engine socket gains `remove`: a path within the folder, other than `state/` and `manifest.json`. A server answers it only for the host's connection, removing the file from the running Reality's folder so its next save leaves it out; `SocketEngine.remove` is optional, as `write` is.
+
+**Alternatives.** Writing an empty file in its place, which a page or a module would still find and read as broken.
+
+**Rationale.** The terminal over play changes the Reality's own files as Studio does, its page's look and code among them, and one undo removes a file the change added (command-center #731).
+
 ## 2026-12-08 1.6: the host's connection can write a file into the running Reality
 
 **Decision.** The engine socket gains `write`: a path within the folder, other than `state/` and `manifest.json`, and the file's bytes (at most 8 MiB, in base64). A server answers it only for the host's connection, writing the file into the running Reality's folder so its next save keeps it; `SocketEngine.write` is optional, since an engine that runs beside the App has no server.
