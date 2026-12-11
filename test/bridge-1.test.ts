@@ -85,6 +85,19 @@ describe('the 1.0 bridge', () => {
     await expect(conn.tell('whisperer', 'hello', () => {})).rejects.toMatchObject({ code: 'not_asked' });
   });
 
+  it('reaches a tunnel of the Reality\'s own that its handlers report, added while the page is open (1.8)', async () => {
+    const manifest = { ...reader, asks: { ...reader.asks, models: { tunnels: ['narrator'] } } };
+    const contract = { tunnels: [{ name: 'narrator', description: 'Narrates the scene.', acts_on: { messages: true } }] };
+    const own: string[] = [];
+    const told: string[] = [];
+    const handlers: HostHandlers = { ownTunnels: () => own, tunnelSend: async (t, _text, output) => (told.push(t), output('Noted.', true)) };
+    const { conn } = await open(manifest, contract, handlers);
+    await expect(conn.tell('chronicler', 'what happened?', () => {})).rejects.toMatchObject({ code: 'not_asked' });
+    own.push('chronicler');
+    await new Promise<void>((done) => void conn.tell('chronicler', 'what happened?', (_t, d) => d && done()));
+    expect(told).toEqual(['chronicler']);
+  });
+
   it('keeps files only under the prefixes the contract keeps', async () => {
     const store = new Map<string, string>();
     const handlers: HostHandlers = { fileWrite: async (p, d) => void store.set(p, d), fileRead: async (p) => store.get(p) ?? '' };

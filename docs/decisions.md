@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-10: 1.8, the page may talk to the Reality's own tunnels
+
+**Decision.** `HostHandlers.ownTunnels()` reports tunnels a person added to the Reality, kept in its own files; the bridge lets the page talk to them beside the pack's, asking at each message so a tunnel added while the page is open is reached at once. The host runs each with the reach of the pack tunnel it names.
+
+**Alternatives.** Merge the Reality's tunnels into the manifest and contract the bridge opens with, which reaches a new tunnel only after the page opens again; or let the page talk to any name and leave the check to the handler, which drops the bridge's refusal of a tunnel never asked for.
+
+**Rationale.** The founder asked to add a tunnel (critique 22), and the #793 audit found it promised and never built (command-center #688, theme 1).
+
 ## 2026-12-09 1.7: the host's connection can remove a file from the running Reality
 
 **Decision.** The engine socket gains `remove`: a path within the folder, other than `state/` and `manifest.json`. A server answers it only for the host's connection, removing the file from the running Reality's folder so its next save leaves it out; `SocketEngine.remove` is optional, as `write` is.
