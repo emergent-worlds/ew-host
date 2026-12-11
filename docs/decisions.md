@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-11: 1.9, a page names a save and offers a file
+
+**Decision.** A page may send `save.request` with a name of at most 80 characters, the length the platform keeps with a saved version; the host saves the Reality now under that name through `HostHandlers.save` and answers with the saved version, `{ version }`. The page's connection gains `save(name)` and `exportFile(name, data)`, the second sending the existing `file.export`, whose `data` is now documented as the file's bytes in base64, as engine 1's export carries them. A host without a `save` handler refuses the message as unavailable, and a host before 1.9 refuses it as malformed, so a page that names saves plays on where they are not kept. Nothing the host sends a page changes, so a page built on 1.8 is unaffected (`test/save-1.9.test.ts` parses every message a 1.9 host sends against a frozen copy of 1.8's vocabulary).
+
+**Alternatives.** Carry the name on the copy request, which makes a new Reality rather than a version of this one; let the page save through the engine socket's `save`, which the server gives only to the host's connection, so a page would gain the agent's reach; or leave `file.export` to the 0.3 line, which left an engine 2 page no way to hand the person a file.
+
+**Rationale.** Stage G of command-center #688's parity build plan: a play page folds a scene when the person leaves a place, names a save for the place and the day, and keeps the version with the scene so a scene can later be started from; the scene artifacts export one scene or the whole chronicle as Markdown, as pack 1 did on engine 1.
+
 ## 2026-12-10: 1.8, the page may talk to the Reality's own tunnels
 
 **Decision.** `HostHandlers.ownTunnels()` reports tunnels a person added to the Reality, kept in its own files; the bridge lets the page talk to them beside the pack's, asking at each message so a tunnel added while the page is open is reached at once. The host runs each with the reach of the pack tunnel it names.

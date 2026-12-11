@@ -35,7 +35,13 @@ export interface HostHandlers {
   image?(m: Of<'image.request'>): Promise<{ data: string; mime: string }>;
   open?(m: Of<'app.open'>): Promise<void>;
   pick?(m: Of<'file.pick'>): Promise<{ name: string; data: string } | null>;
+  /** Offers the person the page's file to save where they choose; its data is the file's bytes in base64. */
   exportFile?(m: Of<'file.export'>): Promise<void>;
+  /**
+   * Saves the Reality now under the name given, which the person sees among its saves, and answers with the saved
+   * version (1.9; command-center #688, stage G): a play page names a save where a scene closes.
+   */
+  save?(name: string): Promise<{ version: string }>;
 }
 
 export interface BridgeOptions {
@@ -208,6 +214,11 @@ export class HostBridge {
         return h.prefsSet ? (await h.prefsSet(m.prefs), { saved: true }) : missing('preferences');
       case 'copy.request':
         return h.copy ? h.copy(m) : missing('copies');
+      case 'save.request': {
+        if (!h.save) return missing('saves');
+        const { version } = await h.save(m.name);
+        return { version };
+      }
       case 'tunnel.send': {
         if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
         if (!h.tunnelSend) return missing('tunnels');

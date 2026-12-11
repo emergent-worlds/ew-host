@@ -32,6 +32,13 @@ export interface HostConnection {
   tell(tunnel: string, text: string, onOutput: (text: string, done: boolean) => void): Promise<void>;
   image(job: string, prompt: string, width: number, height: number): Promise<{ data: string; mime: string }>;
   open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string): Promise<void>;
+  /** Offers the person a file to save where they choose: its name, and its bytes in base64. */
+  exportFile(name: string, data: string): Promise<void>;
+  /**
+   * Saves the Reality now under a name the person sees among its saves, and answers with the saved version (1.9). A host
+   * that keeps no saves for its pages refuses it, as a host before 1.9 does.
+   */
+  save(name: string): Promise<{ version: string }>;
   onDisplay(listener: (d: Display) => void): () => void;
   onFrame(listener: (f: FrameInsets) => void): () => void;
   onQuit(listener: () => void): () => void;
@@ -158,6 +165,12 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         },
         image: (job, prompt, width, height) => call({ type: 'image.request', job, prompt, width, height }) as Promise<{ data: string; mime: string }>,
         open: async (surface, item) => void (await call({ type: 'app.open', surface, ...(item ? { item } : {}) })),
+        exportFile: async (name, data) => void (await call({ type: 'file.export', name, data })),
+        save: async (name) => {
+          const version = ((await call({ type: 'save.request', name })) as { version?: unknown } | undefined)?.version;
+          if (typeof version !== 'string' || !version) throw new Error('the host answered the save with no version');
+          return { version };
+        },
         onDisplay: (l) => add(listeners.display, l),
         onFrame: (l) => add(listeners.frame, l),
         onQuit: (l) => add(listeners.quit, l),

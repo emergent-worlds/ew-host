@@ -56,6 +56,9 @@ export const CopyRecord = z
   .passthrough();
 export type CopyRecord = z.infer<typeof CopyRecord>;
 
+/** The longest name a save may have, as the platform keeps it with the saved version. */
+export const SAVE_NAME_MAX = 80;
+
 /* ---------- From the folder ---------- */
 
 export const FolderMessage = z.discriminatedUnion('type', [
@@ -80,7 +83,13 @@ export const FolderMessage = z.discriminatedUnion('type', [
     .strict(),
   z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional() }).strict(),
   z.object({ ...req, type: z.literal('file.pick'), accept: z.array(z.string().max(100)).max(20).default([]) }).strict(),
+  /** A file the page offers the person to save where they choose: its name and its bytes in base64. */
   z.object({ ...req, type: z.literal('file.export'), name: z.string().min(1).max(200), data: z.string() }).strict(),
+  /**
+   * Asks the host to save the Reality now under a name the person sees among its saves (1.9; command-center #688, stage G).
+   * The host answers with the saved version, `{ version }`.
+   */
+  z.object({ ...req, type: z.literal('save.request'), name: z.string().min(1).max(SAVE_NAME_MAX) }).strict(),
   z.object({ ...base, type: z.literal('reply'), reply_to: z.number().int(), ok: z.boolean(), result: z.unknown().optional(), error: z.string().optional() }).strict(),
 ]);
 export type FolderMessage = z.infer<typeof FolderMessage>;
