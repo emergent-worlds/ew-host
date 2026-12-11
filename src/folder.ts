@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
+import { HostMessage, hostSpeaks, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -28,8 +28,11 @@ export interface HostConnection {
   prefs(): Promise<Record<string, unknown>>;
   setPrefs(prefs: Record<string, unknown>): Promise<void>;
   copy(name?: string, folder?: string): Promise<CopyRecord>;
-  /** Sends a message to a tunnel; `onOutput` streams its reply until `done`. */
-  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean) => void): Promise<void>;
+  /**
+   * Sends a message to a tunnel; `onOutput` streams its reply until `done`. `typed` is the literal line the person typed,
+   * contained in `text`, which the host checks as their own words (1.10); a host before 1.10 is sent the message without it.
+   */
+  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean) => void, typed?: string): Promise<void>;
   image(job: string, prompt: string, width: number, height: number): Promise<{ data: string; mime: string }>;
   open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string): Promise<void>;
   /** Offers the person a file to save where they choose: its name, and its bytes in base64. */
@@ -39,6 +42,11 @@ export interface HostConnection {
    * that keeps no saves for its pages refuses it, as a host before 1.9 does.
    */
   save(name: string): Promise<{ version: string }>;
+  /**
+   * Reports counts of play for the meter, with no text (1.10): deltas since the last report, or a cumulative snapshot.
+   * Nothing is sent to a host before 1.10, which keeps no meter for a page.
+   */
+  meter(counts: Record<string, number>): void;
   onDisplay(listener: (d: Display) => void): () => void;
   onFrame(listener: (f: FrameInsets) => void): () => void;
   onQuit(listener: () => void): () => void;
@@ -154,10 +162,10 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         prefs: () => call({ type: 'prefs.get' }) as Promise<Record<string, unknown>>,
         setPrefs: async (prefs) => void (await call({ type: 'prefs.set', prefs })),
         copy: (name, folder) => call({ type: 'copy.request', ...(name ? { name } : {}), ...(folder ? { folder } : {}) }) as Promise<CopyRecord>,
-        tell: async (tunnel, text, onOutput) => {
+        tell: async (tunnel, text, onOutput, typed) => {
           outputs.set(tunnel, onOutput);
           try {
-            await call({ type: 'tunnel.send', tunnel, text });
+            await call({ type: 'tunnel.send', tunnel, text, ...(typed && hostSpeaks(h, '1.10') ? { typed } : {}) });
           } catch (e) {
             outputs.delete(tunnel);
             throw e;
@@ -170,6 +178,14 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           const version = ((await call({ type: 'save.request', name })) as { version?: unknown } | undefined)?.version;
           if (typeof version !== 'string' || !version) throw new Error('the host answered the save with no version');
           return { version };
+        },
+        meter: (counts) => {
+          if (closed || !hostSpeaks(h, '1.10')) return;
+          try {
+            transport.send({ ew: PROTOCOL_VERSION, type: 'meter', counts });
+          } catch {
+            /* A transport that has gone cannot be told. */
+          }
         },
         onDisplay: (l) => add(listeners.display, l),
         onFrame: (l) => add(listeners.frame, l),
