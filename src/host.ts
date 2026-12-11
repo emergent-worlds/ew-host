@@ -27,6 +27,11 @@ export interface HostHandlers {
   copy?(m: Of<'copy.request'>): Promise<CopyRecord>;
   /** Sends the person's message to a tunnel; `output` streams its reply to the page. */
   tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean) => void): Promise<void>;
+  /**
+   * The Reality's own tunnels the page may also talk to (1.8; command-center #688, audit #793 theme 1): tunnels a person
+   * added to the Reality, kept in its own files, which the host runs with the reach of one of the pack's tunnels.
+   */
+  ownTunnels?(): string[];
   image?(m: Of<'image.request'>): Promise<{ data: string; mime: string }>;
   open?(m: Of<'app.open'>): Promise<void>;
   pick?(m: Of<'file.pick'>): Promise<{ name: string; data: string } | null>;
@@ -100,7 +105,9 @@ export class HostBridge {
   /** The tunnels the page may talk to: named in the manifest, declared in the contract, acting on messages. */
   private talkable(): string[] {
     const named = new Set(this.o.manifest.asks?.models?.tunnels ?? []);
-    return (this.o.contract?.tunnels ?? []).filter((t) => named.has(t.name) && t.acts_on.messages).map((t) => t.name);
+    const pack = (this.o.contract?.tunnels ?? []).filter((t) => named.has(t.name) && t.acts_on.messages).map((t) => t.name);
+    // The Reality's own tunnels are asked for at each message, so one added while the page is open is reached at once.
+    return [...pack, ...(this.o.handlers?.ownTunnels?.() ?? []).filter((t) => !pack.includes(t))];
   }
 
   private send(m: HostMessage): void {
