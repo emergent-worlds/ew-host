@@ -59,6 +59,15 @@ export type CopyRecord = z.infer<typeof CopyRecord>;
 /** The longest name a save may have, as the platform keeps it with the saved version. */
 export const SAVE_NAME_MAX = 80;
 
+/**
+ * The contract version a host of this package serves a folder on, reported in its hello as `folder.contract` (1.10;
+ * command-center #797). A host before 1.10 reports none.
+ */
+export const HOST_CONTRACT = '1.10.0';
+
+/** A meter's name, as contract 0.3 named S13's counts (MR13.1). */
+export const MeterName = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/);
+
 /* ---------- From the folder ---------- */
 
 export const FolderMessage = z.discriminatedUnion('type', [
@@ -77,7 +86,11 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('prefs.get') }).strict(),
   z.object({ ...req, type: z.literal('prefs.set'), prefs: z.record(z.unknown()) }).strict(),
   z.object({ ...req, type: z.literal('copy.request'), name: z.string().min(1).max(200).optional(), folder: z.string().min(1).max(200).optional() }).strict(),
-  z.object({ ...req, type: z.literal('tunnel.send'), tunnel: JobName, text: z.string().min(1).max(20_000) }).strict(),
+  /**
+   * A message to a tunnel. `typed` (1.10; command-center #797) is the literal line the person typed, contained in `text`,
+   * which the host checks as the person's own words before any tunnel receives it; a page's own note carries none.
+   */
+  z.object({ ...req, type: z.literal('tunnel.send'), tunnel: JobName, text: z.string().min(1).max(20_000), typed: z.string().min(1).max(20_000).optional() }).strict(),
   z
     .object({ ...req, type: z.literal('image.request'), job: JobName, prompt: z.string().min(1).max(4000), width: z.number().int().min(64).max(4096), height: z.number().int().min(64).max(4096) })
     .strict(),
@@ -90,6 +103,11 @@ export const FolderMessage = z.discriminatedUnion('type', [
    * The host answers with the saved version, `{ version }`.
    */
   z.object({ ...req, type: z.literal('save.request'), name: z.string().min(1).max(SAVE_NAME_MAX) }).strict(),
+  /**
+   * Counts of play for the meter, with no text (1.10; command-center #797, MR13.2): the shape contract 0.3's `meter` has,
+   * deltas since the page's last report or a cumulative snapshot. It has no reply; a host that keeps no meter ignores it.
+   */
+  z.object({ ...base, type: z.literal('meter'), counts: z.record(MeterName, z.number().int().nonnegative()) }).strict(),
   z.object({ ...base, type: z.literal('reply'), reply_to: z.number().int(), ok: z.boolean(), result: z.unknown().optional(), error: z.string().optional() }).strict(),
 ]);
 export type FolderMessage = z.infer<typeof FolderMessage>;
@@ -102,7 +120,11 @@ export const Hello = z
     ...base,
     type: z.literal('hello'),
     reality: z.object({ name: z.string(), version: z.string() }),
-    folder: z.object({ name: z.string(), version: z.string(), kind: z.string() }),
+    /**
+     * The folder hosted. `contract` (1.10) is the host contract version the host serves it on; a host before 1.10 sends
+     * none. It sits in `folder`, whose unknown keys a page before 1.10 drops, because the hello itself is strict there.
+     */
+    folder: z.object({ name: z.string(), version: z.string(), kind: z.string(), contract: z.string().optional() }),
     display: Display,
     frame: FrameInsets,
     /** The grants the folder's requester holds, as the person allowed them. */
@@ -113,6 +135,15 @@ export const Hello = z
   })
   .strict();
 export type Hello = z.infer<typeof Hello>;
+
+/** Whether the host serves the folder on at least the given contract version (`major.minor`), as its hello reports. */
+export function hostSpeaks(hello: Pick<Hello, 'folder'>, version: string): boolean {
+  const parts = (v: string | undefined) => (v ?? '').split('.').slice(0, 2).map((n) => Number.parseInt(n, 10));
+  const [hasMajor, hasMinor] = parts(hello.folder.contract);
+  const [wantMajor = 0, wantMinor = 0] = parts(version);
+  if (hasMajor === undefined || hasMinor === undefined || Number.isNaN(hasMajor) || Number.isNaN(hasMinor)) return false;
+  return hasMajor > wantMajor || (hasMajor === wantMajor && hasMinor >= wantMinor);
+}
 
 export const HostMessage = z.discriminatedUnion('type', [
   Hello,

@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { FolderMessage, HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
+import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -25,8 +25,12 @@ export interface HostHandlers {
   prefsGet?(): Promise<Record<string, unknown>>;
   prefsSet?(prefs: Record<string, unknown>): Promise<void>;
   copy?(m: Of<'copy.request'>): Promise<CopyRecord>;
-  /** Sends the person's message to a tunnel; `output` streams its reply to the page. */
-  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean) => void): Promise<void>;
+  /**
+   * Sends the person's message to a tunnel; `output` streams its reply to the page. `typed` (1.10) is the literal line
+   * the person typed, contained in `text`, for the host to check as the person's own words before the tunnel has it; it
+   * is absent for a page's own note and from a page before 1.10.
+   */
+  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean) => void, typed?: string): Promise<void>;
   /**
    * The Reality's own tunnels the page may also talk to (1.8; command-center #688, audit #793 theme 1): tunnels a person
    * added to the Reality, kept in its own files, which the host runs with the reach of one of the pack's tunnels.
@@ -42,6 +46,8 @@ export interface HostHandlers {
    * version (1.9; command-center #688, stage G): a play page names a save where a scene closes.
    */
   save?(name: string): Promise<{ version: string }>;
+  /** The page's counts of play for the meter, with no text (1.10; command-center #797). A host without it ignores them. */
+  meter?(counts: Record<string, number>): void;
 }
 
 export interface BridgeOptions {
@@ -74,7 +80,7 @@ export class HostBridge {
       ew: PROTOCOL_VERSION,
       type: 'hello',
       reality: o.reality,
-      folder: { name: o.manifest.name, version: o.manifest.version, kind: o.manifest.kind },
+      folder: { name: o.manifest.name, version: o.manifest.version, kind: o.manifest.kind, contract: HOST_CONTRACT },
       display: o.display,
       frame: o.frame,
       grants: asks?.grants ?? [],
@@ -159,6 +165,10 @@ export class HostBridge {
     const m = parsed.data;
     if (m.type === 'ready') return void this.o.handlers?.ready?.();
     if (m.type === 'reply') return;
+    if (m.type === 'meter') {
+      try { this.o.handlers?.meter?.(m.counts); } catch { /* a meter that cannot count loses nothing of play */ }
+      return;
+    }
     if (m.type === 'engine.unsubscribe') {
       this.subs.delete(m.sub);
       this.o.engine?.unsubscribe(m.sub);
@@ -171,7 +181,7 @@ export class HostBridge {
     }
   }
 
-  private async answer(m: Exclude<FolderMessage, { type: 'ready' | 'reply' | 'engine.unsubscribe' }>): Promise<unknown> {
+  private async answer(m: Exclude<FolderMessage, { type: 'ready' | 'reply' | 'engine.unsubscribe' | 'meter' }>): Promise<unknown> {
     const h = this.o.handlers ?? {};
     const asks = this.o.manifest.asks;
     const engine = () => {
@@ -221,8 +231,11 @@ export class HostBridge {
       }
       case 'tunnel.send': {
         if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
+        // The person's line is checked as their own words, so it must be the line the tunnel receives (1.10).
+        if (m.typed !== undefined && !m.text.includes(m.typed)) throw refuse('malformed', 'typed: the line the person typed is not in the message');
         if (!h.tunnelSend) return missing('tunnels');
-        await h.tunnelSend(m.tunnel, m.text, (text, done) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done }));
+        const output = (text: string, done: boolean) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done });
+        await (m.typed === undefined ? h.tunnelSend(m.tunnel, m.text, output) : h.tunnelSend(m.tunnel, m.text, output, m.typed));
         return { sent: true };
       }
       case 'image.request': {
