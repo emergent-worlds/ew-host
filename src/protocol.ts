@@ -63,7 +63,7 @@ export const SAVE_NAME_MAX = 80;
  * The contract version a host of this package serves a folder on, reported in its hello as `folder.contract` (1.10;
  * command-center #797). A host before 1.10 reports none.
  */
-export const HOST_CONTRACT = '1.10.0';
+export const HOST_CONTRACT = '1.11.0';
 
 /** A meter's name, as contract 0.3 named S13's counts (MR13.1). */
 export const MeterName = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/);
@@ -85,7 +85,12 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('file.list'), prefix: z.string().max(512) }).strict(),
   z.object({ ...req, type: z.literal('prefs.get') }).strict(),
   z.object({ ...req, type: z.literal('prefs.set'), prefs: z.record(z.unknown()) }).strict(),
-  z.object({ ...req, type: z.literal('copy.request'), name: z.string().min(1).max(200).optional(), folder: z.string().min(1).max(200).optional() }).strict(),
+  /**
+   * Asks for a credited copy of the Reality, opened for the person. `version` (1.11; command-center #688, stage H) names a
+   * saved version of it to copy, such as the save a page named where a scene folded or an ending was reached; without it
+   * the copy is of the Reality as it stands.
+   */
+  z.object({ ...req, type: z.literal('copy.request'), name: z.string().min(1).max(200).optional(), folder: z.string().min(1).max(200).optional(), version: z.string().min(1).max(200).optional() }).strict(),
   /**
    * A message to a tunnel. `typed` (1.10; command-center #797) is the literal line the person typed, contained in `text`,
    * which the host checks as the person's own words before any tunnel receives it; a page's own note carries none.

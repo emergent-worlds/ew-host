@@ -24,6 +24,7 @@ export interface HostHandlers {
   fileList?(prefix: string): Promise<string[]>;
   prefsGet?(): Promise<Record<string, unknown>>;
   prefsSet?(prefs: Record<string, unknown>): Promise<void>;
+  /** Makes a credited copy of the Reality for the person, of the saved version named (1.11) or as it stands, and opens it. */
   copy?(m: Of<'copy.request'>): Promise<CopyRecord>;
   /**
    * Sends the person's message to a tunnel; `output` streams its reply to the page. `typed` (1.10) is the literal line

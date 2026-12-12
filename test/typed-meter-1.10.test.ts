@@ -55,7 +55,7 @@ describe('1.10: the line the person typed, and the meter', () => {
     const { conn } = await open({});
     expect(conn.hello.folder.contract).toBe(HOST_CONTRACT);
     expect(hostSpeaks(conn.hello, '1.10')).toBe(true);
-    expect(hostSpeaks(conn.hello, '1.11')).toBe(false);
+    expect(hostSpeaks(conn.hello, '9.0')).toBe(false);
     expect(hostSpeaks(conn.hello, '1.9')).toBe(true);
     expect(hostSpeaks({ folder: { name: 'x', version: '1', kind: 'pack' } }, '1.10')).toBe(false);
   });
