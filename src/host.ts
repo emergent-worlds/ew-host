@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
+import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -31,7 +31,22 @@ export interface HostHandlers {
    * the person typed, contained in `text`, for the host to check as the person's own words before the tunnel has it; it
    * is absent for a page's own note and from a page before 1.10.
    */
-  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean) => void, typed?: string): Promise<void>;
+  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string): Promise<void>;
+  /**
+   * The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L): the pack's,
+   * and the Reality's own with the pack tunnel whose reach each runs with.
+   */
+  tunnelDescribe?(): Promise<TunnelDescription[]>;
+  /**
+   * A line from play to the terminal agent, in the same chat as the terminal (1.13; command-center #688, stage N): `output`
+   * streams its reply, and the handler answers with the whole reply and any decision it asks.
+   */
+  agentSend?(text: string, mode: 'system' | 'change', output: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision }>;
+  /**
+   * The person's answer to a decision the terminal agent asked, by the proposal or card it names (1.13): the agent makes,
+   * plans again or drops the proposal, and the handler answers with its reply. A stale decision is refused.
+   */
+  decisionAnswer?(proposal: string, choice: string, note?: string): Promise<{ text: string; decision?: AgentDecision }>;
   /**
    * The Reality's own tunnels the page may also talk to (1.8; command-center #688, audit #793 theme 1): tunnels a person
    * added to the Reality, kept in its own files, which the host runs with the reach of one of the pack's tunnels.
@@ -268,12 +283,33 @@ export class HostBridge {
         if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
         if (!h.tunnelStop) return missing('a way to stop a tunnel');
         return { stopped: await h.tunnelStop(m.tunnel) };
+      case 'tunnel.describe': {
+        if (!h.tunnelDescribe) return missing('a description of its tunnels');
+        const talkable = this.talkable();
+        return { tunnels: (await h.tunnelDescribe()).filter((t) => talkable.includes(t.name)) };
+      }
+      case 'agent.send': {
+        if ((asks?.agent ?? 'none') === 'none') throw refuse('not_asked', 'the manifest asks for no terminal agent');
+        if (!h.agentSend) return missing('the terminal agent');
+        // The page is told of the reply as it streams only where it took 1.13's vocabulary; any page has the whole reply.
+        const streams = this.pageSpeaks('1.13');
+        const output = (text: string, done: boolean, decision?: AgentDecision) => {
+          if (streams) this.send({ ew: PROTOCOL_VERSION, type: 'agent.output', text, done, ...(decision ? { decision } : {}) });
+        };
+        return h.agentSend(m.text, m.mode, output);
+      }
+      case 'decision.answer':
+        if ((asks?.agent ?? 'none') === 'none') throw refuse('not_asked', 'the manifest asks for no terminal agent');
+        if (!h.decisionAnswer) return missing('the terminal agent');
+        return h.decisionAnswer(m.proposal, m.choice, m.note);
       case 'tunnel.send': {
         if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
         // The person's line is checked as their own words, so it must be the line the tunnel receives (1.10).
         if (m.typed !== undefined && !m.text.includes(m.typed)) throw refuse('malformed', 'typed: the line the person typed is not in the message');
         if (!h.tunnelSend) return missing('tunnels');
-        const output = (text: string, done: boolean) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done });
+        // The turn rides the last part only to a page that took 1.13's vocabulary; an older page would refuse the field.
+        const turns = this.pageSpeaks('1.13');
+        const output = (text: string, done: boolean, turn?: TunnelTurn) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done, ...(turn && done && turns ? { turn } : {}) });
         await (m.typed === undefined ? h.tunnelSend(m.tunnel, m.text, output) : h.tunnelSend(m.tunnel, m.text, output, m.typed));
         return { sent: true };
       }
@@ -286,7 +322,10 @@ export class HostBridge {
       case 'file.pick':
       case 'file.export':
         if ((asks?.surface ?? 'none') === 'none') throw refuse('not_asked', 'a folder that draws nothing opens nothing');
-        if (m.type === 'app.open') return h.open ? (await h.open(m), { opened: m.surface }) : missing('that surface');
+        if (m.type === 'app.open') {
+          if (m.text !== undefined && m.surface !== 'agent') throw refuse('malformed', 'text: only the terminal agent begins with a text');
+          return h.open ? (await h.open(m), { opened: m.surface }) : missing('that surface');
+        }
         if (m.type === 'file.pick') return h.pick ? h.pick(m) : missing('file dialogs');
         return h.exportFile ? (await h.exportFile(m), { exported: m.name }) : missing('file dialogs');
     }
