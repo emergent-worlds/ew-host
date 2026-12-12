@@ -64,10 +64,65 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.12.0';
+export const HOST_CONTRACT = '1.13.0';
 
 /** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
 export const STATUS_LINE_MAX = 140;
+
+/**
+ * What a tunnel's turn did, carried on the last part of its reply (1.13; command-center #688, stage L): the model it ran on,
+ * the units its calls cost (0 where the route reports none, as on an own key), and each change it asked of the engine,
+ * applied or refused, with why and the change protocol's rule it carried out.
+ */
+export const TunnelTurn = z.object({
+  model: z.string().max(200),
+  units: z.number().nonnegative(),
+  changes: z
+    .array(
+      z.object({
+        entity: z.number().int().nullable(),
+        kind: z.string().max(200),
+        field: z.string().max(200),
+        applied: z.boolean(),
+        reason: z.string().max(2000),
+        rule: z.string().max(200),
+      }),
+    )
+    .max(200),
+});
+export type TunnelTurn = z.infer<typeof TunnelTurn>;
+
+/**
+ * One tunnel a page may talk to, as `tunnel.describe` answers (1.13; command-center #688, stage L): the model job its calls
+ * take (the agent's where the platform resolved none for it), the model the person's settings give that job, its route,
+ * and the pack tunnel whose reach a Reality's own tunnel runs with.
+ */
+export const TunnelDescription = z.object({
+  name: z.string(),
+  job: z.string(),
+  model: z.string().nullable(),
+  route: z.enum(['plan', 'own_key']).nullable(),
+  reach: z.string().optional(),
+});
+export type TunnelDescription = z.infer<typeof TunnelDescription>;
+
+/** A decision the terminal agent asks with its reply (1.13): the proposal or card it names, its text, kind and answers. */
+export const AgentDecision = z.object({
+  proposal: z.string().max(200),
+  text: z.string().max(2000),
+  kind: z.string().max(40),
+  choices: z.array(z.string().max(80)).max(8),
+});
+export type AgentDecision = z.infer<typeof AgentDecision>;
+
+/** How a line reaches the terminal agent from play (1.13): in system mode, or as a change the person asks for. */
+export const AgentMode = z.enum(['system', 'change']);
+
+/**
+ * An answer a person gives a decision from play (1.13), one of the buttons the terminal's card offers: do it, change the
+ * plan or never mind for a proposed change, or one of a choice's answers.
+ */
+export const DecisionChoice = z.string().min(1).max(80);
 
 /** A meter's name, as contract 0.3 named S13's counts (MR13.1). */
 export const MeterName = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/);
@@ -107,7 +162,25 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z
     .object({ ...req, type: z.literal('image.request'), job: JobName, prompt: z.string().min(1).max(4000), width: z.number().int().min(64).max(4096), height: z.number().int().min(64).max(4096) })
     .strict(),
-  z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional() }).strict(),
+  /**
+   * Opens an App surface over play. `text` (1.13; command-center #688, stage L) is what the terminal agent's input begins
+   * with when the surface is `agent`, as when a page asks the agent to change one of its tunnels.
+   */
+  z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional(), text: z.string().min(1).max(4000).optional() }).strict(),
+  /** The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L). */
+  z.object({ ...req, type: z.literal('tunnel.describe') }).strict(),
+  /**
+   * A line to the terminal agent from play (1.13; command-center #688, stage N), in system mode or as a change the person asks
+   * for, in the same chat as the terminal: its reply streams as `agent.output`, and the host answers with the whole reply and
+   * any decision it asks.
+   */
+  z.object({ ...req, type: z.literal('agent.send'), text: z.string().min(1).max(20_000), mode: AgentMode }).strict(),
+  /**
+   * The person's answer to a decision the terminal agent asked (1.13; command-center #688, stage N), by the proposal or card it
+   * names: do it, change the plan with notes, or never mind, or one of a choice's answers. The host answers with the agent's reply; a decision already
+   * answered, or one whose proposal is gone, is refused as stale.
+   */
+  z.object({ ...req, type: z.literal('decision.answer'), proposal: z.string().min(1).max(200), choice: DecisionChoice, note: z.string().max(4000).optional() }).strict(),
   z.object({ ...req, type: z.literal('file.pick'), accept: z.array(z.string().max(100)).max(20).default([]) }).strict(),
   /** A file the page offers the person to save where they choose: its name and its bytes in base64. */
   z.object({ ...req, type: z.literal('file.export'), name: z.string().min(1).max(200), data: z.string() }).strict(),
@@ -181,7 +254,13 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('frame'), frame: FrameInsets }).strict(),
   z.object({ ...base, type: z.literal('engine.rows'), sub: z.string(), columns: z.array(z.string()), added: z.array(z.array(Value)), removed: z.array(z.array(Value)) }).strict(),
   z.object({ ...base, type: z.literal('engine.tick'), tick: z.number().int(), now: z.number() }).strict(),
-  z.object({ ...base, type: z.literal('tunnel.output'), tunnel: JobName, text: z.string(), done: z.boolean() }).strict(),
+  /** A tunnel's reply as it streams; its last part (`done`) carries the turn (1.13), sent only to a page that reported 1.13. */
+  z.object({ ...base, type: z.literal('tunnel.output'), tunnel: JobName, text: z.string(), done: z.boolean(), turn: TunnelTurn.optional() }).strict(),
+  /**
+   * The terminal agent's reply to a line from play as it streams (1.13; command-center #688, stage N); the last part (`done`)
+   * carries any decision it asks. Sent only to a page that reported 1.13.
+   */
+  z.object({ ...base, type: z.literal('agent.output'), text: z.string(), done: z.boolean(), decision: AgentDecision.optional() }).strict(),
   z.object({ ...base, type: z.literal('quit') }).strict(),
   /**
    * The page's preferences changed outside the page (1.12; command-center #688, stage K), as when the terminal agent moves a

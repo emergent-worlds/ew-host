@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -37,9 +37,25 @@ export interface HostConnection {
    * Sends a message to a tunnel; `onOutput` streams its reply until `done`. `typed` is the literal line the person typed,
    * contained in `text`, which the host checks as their own words (1.10); a host before 1.10 is sent the message without it.
    */
-  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean) => void, typed?: string): Promise<void>;
+  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string): Promise<void>;
+  /**
+   * The tunnels the page may talk to, each with its job, model and route (1.13). A host before 1.13 cannot say, so the
+   * connection refuses there with why.
+   */
+  describeTunnels(): Promise<TunnelDescription[]>;
   image(job: string, prompt: string, width: number, height: number): Promise<{ data: string; mime: string }>;
-  open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string): Promise<void>;
+  /**
+   * Opens an App surface. `text` (1.13) is what the terminal agent's input begins with; a host before 1.13 opens the terminal
+   * without it.
+   */
+  open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string, text?: string): Promise<void>;
+  /**
+   * Sends a line from play to the terminal agent, in system mode or as a change the person asks for (1.13): `onOutput` streams
+   * its reply, and the answer is the whole reply with any decision it asks. A host before 1.13 refuses with why.
+   */
+  agent(text: string, mode: 'system' | 'change', onOutput?: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision }>;
+  /** Answers a decision the terminal agent asked, by the proposal or card it names (1.13): the agent's reply. */
+  answer(proposal: string, choice: string, note?: string): Promise<{ text: string; decision?: AgentDecision }>;
   /** Offers the person a file to save where they choose: its name, and its bytes in base64. */
   exportFile(name: string, data: string): Promise<void>;
   /**
@@ -76,7 +92,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
     let sub = 1;
     const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
     const rows = new Map<string, (r: { columns: string[]; added: Value[][]; removed: Value[][] }) => void>();
-    const outputs = new Map<string, (text: string, done: boolean) => void>();
+    const outputs = new Map<string, (text: string, done: boolean, turn?: TunnelTurn) => void>();
+    // The terminal agent's reply to a line from play, as it streams (1.13): one line at a time.
+    let agentOutput: ((text: string, done: boolean, decision?: AgentDecision) => void) | null = null;
     const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>(), prefs: new Set<(p: Record<string, unknown>) => void>() };
     let hello: Hello | null = null;
     const timer = setTimeout(() => reject(new Error('the host did not say hello')), timeoutMs);
@@ -123,8 +141,11 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           listeners.tick.forEach((l) => l(m.tick, m.now));
           return;
         case 'tunnel.output':
-          outputs.get(m.tunnel)?.(m.text, m.done);
+          outputs.get(m.tunnel)?.(m.text, m.done, m.turn);
           if (m.done) outputs.delete(m.tunnel);
+          return;
+        case 'agent.output':
+          agentOutput?.(m.text, m.done, m.decision);
           return;
         case 'display':
           listeners.display.forEach((l) => l(m.display));
@@ -196,8 +217,25 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
             throw e;
           }
         },
+        describeTunnels: async () => {
+          if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot describe its tunnels; update it to see their models');
+          return ((await call({ type: 'tunnel.describe' })) as { tunnels?: TunnelDescription[] } | undefined)?.tunnels ?? [];
+        },
         image: (job, prompt, width, height) => call({ type: 'image.request', job, prompt, width, height }) as Promise<{ data: string; mime: string }>,
-        open: async (surface, item) => void (await call({ type: 'app.open', surface, ...(item ? { item } : {}) })),
+        open: async (surface, item, text) => void (await call({ type: 'app.open', surface, ...(item ? { item } : {}), ...(text && surface === 'agent' && hostSpeaks(h, '1.13') ? { text } : {}) })),
+        agent: async (text, mode, onOutput) => {
+          if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot take a line for the terminal agent from play; update it, or open the terminal');
+          agentOutput = onOutput ?? null;
+          try {
+            return (await call({ type: 'agent.send', text, mode })) as { text: string; decision?: AgentDecision };
+          } finally {
+            if (agentOutput === onOutput) agentOutput = null;
+          }
+        },
+        answer: async (proposal, choice, note) => {
+          if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot take an answer from play; update it, or answer in the terminal');
+          return (await call({ type: 'decision.answer', proposal, choice, ...(note ? { note } : {}) })) as { text: string; decision?: AgentDecision };
+        },
         exportFile: async (name, data) => void (await call({ type: 'file.export', name, data })),
         save: async (name) => {
           const version = ((await call({ type: 'save.request', name })) as { version?: unknown } | undefined)?.version;
