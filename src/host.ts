@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
+import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -49,6 +49,16 @@ export interface HostHandlers {
   save?(name: string): Promise<{ version: string }>;
   /** The page's counts of play for the meter, with no text (1.10; command-center #797). A host without it ignores them. */
   meter?(counts: Record<string, number>): void;
+  /**
+   * The Reality's status line and the day it reached (1.12; command-center #688, stage K), which the host keeps where the App
+   * shows the Reality's name: the play session's heartbeat, its saves, the menu and the terminal.
+   */
+  status?(line: string, day?: number): void | Promise<void>;
+  /**
+   * Stops the reply of one of the folder's tunnels in flight (1.12): the run is abandoned and the `tunnelSend` that asked for
+   * it fails as stopped. Answers whether a reply was in flight.
+   */
+  tunnelStop?(tunnel: string): Promise<boolean>;
 }
 
 export interface BridgeOptions {
@@ -68,6 +78,8 @@ export class HostBridge {
   private readonly off: () => void;
   private readonly subs = new Set<string>();
   private closed = false;
+  /** The contract the page reported in its ready (1.12), or null for a page before 1.12, which reports none. */
+  private pageContract: string | null = null;
 
   constructor(
     private readonly transport: Transport,
@@ -99,6 +111,21 @@ export class HostBridge {
   /** Tells the page the frame's fixed parts changed size. */
   frame(frame: FrameInsets): void {
     this.send({ ew: PROTOCOL_VERSION, type: 'frame', frame });
+  }
+
+  /**
+   * Tells the page its preferences changed outside it (1.12), as when the terminal agent moves a panel for the person. A page
+   * before 1.12 is told nothing, since it takes no such message; it reads the preferences when it next opens.
+   */
+  prefsChanged(prefs: Record<string, unknown>): boolean {
+    if (!this.pageSpeaks('1.12')) return false;
+    this.send({ ew: PROTOCOL_VERSION, type: 'prefs.changed', prefs });
+    return true;
+  }
+
+  /** Whether the page reported, in its ready, a contract of at least the given version (`major.minor`). */
+  pageSpeaks(version: string): boolean {
+    return speaks(this.pageContract ?? undefined, version);
   }
 
   /** Asks the page to stop; then closes. */
@@ -164,7 +191,10 @@ export class HostBridge {
       return;
     }
     const m = parsed.data;
-    if (m.type === 'ready') return void this.o.handlers?.ready?.();
+    if (m.type === 'ready') {
+      this.pageContract = m.contract ?? null;
+      return void this.o.handlers?.ready?.();
+    }
     if (m.type === 'reply') return;
     if (m.type === 'meter') {
       try { this.o.handlers?.meter?.(m.counts); } catch { /* a meter that cannot count loses nothing of play */ }
@@ -230,6 +260,14 @@ export class HostBridge {
         const { version } = await h.save(m.name);
         return { version };
       }
+      case 'status.set':
+        // A status line is the page's to give; a host that keeps none takes it and does nothing.
+        await h.status?.(m.line, m.day);
+        return { set: true };
+      case 'tunnel.stop':
+        if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
+        if (!h.tunnelStop) return missing('a way to stop a tunnel');
+        return { stopped: await h.tunnelStop(m.tunnel) };
       case 'tunnel.send': {
         if (!this.talkable().includes(m.tunnel)) throw refuse('not_asked', `the folder runs no tunnel ${m.tunnel} that takes messages`);
         // The person's line is checked as their own words, so it must be the line the tunnel receives (1.10).

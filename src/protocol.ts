@@ -61,9 +61,13 @@ export const SAVE_NAME_MAX = 80;
 
 /**
  * The contract version a host of this package serves a folder on, reported in its hello as `folder.contract` (1.10;
- * command-center #797). A host before 1.10 reports none.
+ * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
+ * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.11.0';
+export const HOST_CONTRACT = '1.12.0';
+
+/** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
+export const STATUS_LINE_MAX = 140;
 
 /** A meter's name, as contract 0.3 named S13's counts (MR13.1). */
 export const MeterName = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/);
@@ -71,7 +75,11 @@ export const MeterName = z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/);
 /* ---------- From the folder ---------- */
 
 export const FolderMessage = z.discriminatedUnion('type', [
-  z.object({ ...base, type: z.literal('ready') }).strict(),
+  /**
+   * The page is ready. `contract` (1.12) is the contract version the page was built on, sent only to a host whose hello
+   * reports 1.12 or later, which a host before 1.12 would refuse as malformed.
+   */
+  z.object({ ...base, type: z.literal('ready'), contract: z.string().max(20).optional() }).strict(),
   z.object({ ...req, type: z.literal('engine.query'), query: z.string().min(1).max(20_000) }).strict(),
   z.object({ ...req, type: z.literal('engine.entity'), entity: z.number().int().nonnegative() }).strict(),
   z.object({ ...req, type: z.literal('engine.describe') }).strict(),
@@ -109,6 +117,18 @@ export const FolderMessage = z.discriminatedUnion('type', [
    */
   z.object({ ...req, type: z.literal('save.request'), name: z.string().min(1).max(SAVE_NAME_MAX) }).strict(),
   /**
+   * The Reality's status line, as the App shows it wherever the Reality is named (its home card, the opening, the menu, the
+   * terminal and each save), with the day it reached (1.12; command-center #688, stage K): "day 21, morning, the Quay", at
+   * most 140 characters. The host answers `{ set: true }`.
+   */
+  z.object({ ...req, type: z.literal('status.set'), line: z.string().max(STATUS_LINE_MAX), day: z.number().int().nonnegative().optional() }).strict(),
+  /**
+   * Stops the reply of one of the folder's tunnels in flight (1.12; command-center #688, stage K): the host abandons the run,
+   * the message that asked for it fails as stopped, and the tunnel's turn, where the Reality keeps turns, is marked stopped.
+   * The host answers `{ stopped }`, false when nothing was in flight.
+   */
+  z.object({ ...req, type: z.literal('tunnel.stop'), tunnel: JobName }).strict(),
+  /**
    * Counts of play for the meter, with no text (1.10; command-center #797, MR13.2): the shape contract 0.3's `meter` has,
    * deltas since the page's last report or a cumulative snapshot. It has no reply; a host that keeps no meter ignores it.
    */
@@ -141,13 +161,18 @@ export const Hello = z
   .strict();
 export type Hello = z.infer<typeof Hello>;
 
-/** Whether the host serves the folder on at least the given contract version (`major.minor`), as its hello reports. */
-export function hostSpeaks(hello: Pick<Hello, 'folder'>, version: string): boolean {
+/** Whether a contract version (`major.minor[.patch]`) is at least another; false for none. */
+export function speaks(has: string | undefined, version: string): boolean {
   const parts = (v: string | undefined) => (v ?? '').split('.').slice(0, 2).map((n) => Number.parseInt(n, 10));
-  const [hasMajor, hasMinor] = parts(hello.folder.contract);
+  const [hasMajor, hasMinor] = parts(has);
   const [wantMajor = 0, wantMinor = 0] = parts(version);
   if (hasMajor === undefined || hasMinor === undefined || Number.isNaN(hasMajor) || Number.isNaN(hasMinor)) return false;
   return hasMajor > wantMajor || (hasMajor === wantMajor && hasMinor >= wantMinor);
+}
+
+/** Whether the host serves the folder on at least the given contract version (`major.minor`), as its hello reports. */
+export function hostSpeaks(hello: Pick<Hello, 'folder'>, version: string): boolean {
+  return speaks(hello.folder.contract, version);
 }
 
 export const HostMessage = z.discriminatedUnion('type', [
@@ -158,6 +183,11 @@ export const HostMessage = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal('engine.tick'), tick: z.number().int(), now: z.number() }).strict(),
   z.object({ ...base, type: z.literal('tunnel.output'), tunnel: JobName, text: z.string(), done: z.boolean() }).strict(),
   z.object({ ...base, type: z.literal('quit') }).strict(),
+  /**
+   * The page's preferences changed outside the page (1.12; command-center #688, stage K), as when the terminal agent moves a
+   * panel for the person: the page takes `prefs` at once. Sent only to a page whose `ready` reported 1.12 or later.
+   */
+  z.object({ ...base, type: z.literal('prefs.changed'), prefs: z.record(z.unknown()) }).strict(),
   z
     .object({
       ...base,
