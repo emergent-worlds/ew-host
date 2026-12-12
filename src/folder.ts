@@ -27,7 +27,12 @@ export interface HostConnection {
   listFiles(prefix: string): Promise<string[]>;
   prefs(): Promise<Record<string, unknown>>;
   setPrefs(prefs: Record<string, unknown>): Promise<void>;
-  copy(name?: string, folder?: string): Promise<CopyRecord>;
+  /**
+   * Asks for a credited copy of the Reality. `version` (1.11) names a saved version of it to copy, such as a save the page
+   * named; a host before 1.11 cannot copy from a save, so the connection refuses one there rather than copy the Reality as
+   * it stands.
+   */
+  copy(name?: string, folder?: string, version?: string): Promise<CopyRecord>;
   /**
    * Sends a message to a tunnel; `onOutput` streams its reply until `done`. `typed` is the literal line the person typed,
    * contained in `text`, which the host checks as their own words (1.10); a host before 1.10 is sent the message without it.
@@ -161,7 +166,10 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         listFiles: async (prefix) => ((await call({ type: 'file.list', prefix })) as { paths: string[] }).paths,
         prefs: () => call({ type: 'prefs.get' }) as Promise<Record<string, unknown>>,
         setPrefs: async (prefs) => void (await call({ type: 'prefs.set', prefs })),
-        copy: (name, folder) => call({ type: 'copy.request', ...(name ? { name } : {}), ...(folder ? { folder } : {}) }) as Promise<CopyRecord>,
+        copy: async (name, folder, version) => {
+          if (version && !hostSpeaks(h, '1.11')) throw new Error('this App cannot start a copy from a save; update it to copy from one');
+          return (await call({ type: 'copy.request', ...(name ? { name } : {}), ...(folder ? { folder } : {}), ...(version ? { version } : {}) })) as CopyRecord;
+        },
         tell: async (tunnel, text, onOutput, typed) => {
           outputs.set(tunnel, onOutput);
           try {

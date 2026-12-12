@@ -1,6 +1,6 @@
 {
   "name": "@emergent-worlds/host",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "The host contract of Emergent Worlds, 1.0: for the Emergence Engine 2. The manifest, structure and contract schemas, the message vocabulary between a folder's page and its host, the engine relay and requester admin, the compatibility marks, reconciliation and the check before listing.",
   "license": "Apache-2.0",
   "type": "module",
