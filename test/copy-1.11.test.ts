@@ -90,7 +90,7 @@ describe('1.11: a copy of a saved version', () => {
     expect(seen.length).toBeGreaterThan(3);
     for (const m of seen) expect(HostMessage110.safeParse(m).success, JSON.stringify(m)).toBe(true);
     const hello = HostMessage110.parse(seen.find((m) => (m as { type?: string }).type === 'hello')) as { folder: { contract?: string } };
-    expect(hello.folder.contract).toBe('1.11.0');
+    expect(hello.folder.contract).toBe(HOST_CONTRACT);
     const types = new Set(FolderMessage.options.map((o) => o.shape.type.value));
     for (const t of FOLDER_TYPES_110) expect(types.has(t)).toBe(true);
   });

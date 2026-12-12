@@ -38,6 +38,7 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('write'), args: z.object({ path: WritablePath, data: z.string().max(Math.ceil(WRITE_MAX / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('remove'), args: z.object({ path: WritablePath }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('status'), args: z.object({ line: z.string().max(140), day: z.number().int().nonnegative().optional() }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), as: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64).optional() }) }),
 ]);
 
@@ -80,6 +81,12 @@ export interface ServeOptions {
    * the agent's change to the Reality's own files, or its undo. Absent, remove calls are refused.
    */
   remove?(path: string): Promise<void>;
+  /**
+   * Keeps the Reality's status line and the day it reached for the host's connection (1.12; command-center #688, stage K):
+   * the line a play page gives, which the session reports with its heartbeat so the App's home and each save show it.
+   * Absent, status calls are refused.
+   */
+  status?(line: string, day?: number): void | Promise<void>;
 }
 export type EngineSocketCall = z.infer<typeof Call>;
 
@@ -140,6 +147,11 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           await options.remove(m.args.path);
           result = { removed: m.args.path };
           break;
+        case 'status':
+          if (!options.status) throw new Error('this connection keeps no status line');
+          await options.status(m.args.line, m.args.day);
+          result = { set: true };
+          break;
         case 'raw':
           if (!options.raw) throw new Error('this connection does not reach the engine’s own API');
           result = await options.raw(m.args);
@@ -166,6 +178,8 @@ export interface SocketEngine extends EnginePort {
   write?(path: string, data: Uint8Array): Promise<void>;
   /** Removes a file from the running Reality's folder, left out of its next save (1.7); absent where the engine runs no server. */
   remove?(path: string): Promise<void>;
+  /** Gives the session the Reality's status line and the day it reached (1.12), which its heartbeat reports to the platform. */
+  status(line: string, day?: number): Promise<void>;
 }
 
 /** The App's side: an `EnginePort` over a socket to the server that holds the engine. */
@@ -227,6 +241,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
       await call('write', { path, data: btoa(text) });
     },
     remove: async (path) => void (await call('remove', { path })),
+    status: async (line, day) => void (await call('status', { line: line.slice(0, 140), ...(day !== undefined && Number.isSafeInteger(day) && day >= 0 ? { day } : {}) })),
     raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,
     close: () => {
       off();

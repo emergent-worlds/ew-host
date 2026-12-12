@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HostMessage, hostSpeaks, PROTOCOL_VERSION, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -52,6 +52,18 @@ export interface HostConnection {
    * Nothing is sent to a host before 1.10, which keeps no meter for a page.
    */
   meter(counts: Record<string, number>): void;
+  /**
+   * Gives the Reality's status line, at most 140 characters, and the day it reached (1.12): the App shows it wherever the
+   * Reality is named. A host before 1.12 keeps no line from a page, so nothing is sent there.
+   */
+  status(line: string, day?: number): Promise<void>;
+  /**
+   * Stops a tunnel's reply in flight (1.12): the `tell` that asked for it fails as stopped. Answers whether a reply was in
+   * flight; a host before 1.12 cannot stop one, so the connection refuses there with why.
+   */
+  stop(tunnel: string): Promise<boolean>;
+  /** The page's preferences, changed outside the page (1.12), as when the terminal agent moves a panel for the person. */
+  onPrefs(listener: (prefs: Record<string, unknown>) => void): () => void;
   onDisplay(listener: (d: Display) => void): () => void;
   onFrame(listener: (f: FrameInsets) => void): () => void;
   onQuit(listener: () => void): () => void;
@@ -65,7 +77,7 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
     const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
     const rows = new Map<string, (r: { columns: string[]; added: Value[][]; removed: Value[][] }) => void>();
     const outputs = new Map<string, (text: string, done: boolean) => void>();
-    const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>() };
+    const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>(), prefs: new Set<(p: Record<string, unknown>) => void>() };
     let hello: Hello | null = null;
     const timer = setTimeout(() => reject(new Error('the host did not say hello')), timeoutMs);
 
@@ -91,7 +103,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           if (hello) return;
           hello = m;
           clearTimeout(timer);
-          transport.send({ ew: PROTOCOL_VERSION, type: 'ready' });
+          // A host on 1.12 or later is told the page's contract, so it may send what a 1.12 page takes; an older host would
+          // refuse the field, so it is told nothing.
+          transport.send({ ew: PROTOCOL_VERSION, type: 'ready', ...(hostSpeaks(m, '1.12') ? { contract: HOST_CONTRACT } : {}) });
           resolve(connection(m));
           return;
         case 'reply': {
@@ -117,6 +131,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           return;
         case 'frame':
           listeners.frame.forEach((l) => l(m.frame));
+          return;
+        case 'prefs.changed':
+          listeners.prefs.forEach((l) => l(m.prefs));
           return;
         case 'quit':
           listeners.quit.forEach((l) => l());
@@ -195,6 +212,15 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
             /* A transport that has gone cannot be told. */
           }
         },
+        status: async (line, day) => {
+          if (closed || !hostSpeaks(h, '1.12')) return;
+          await call({ type: 'status.set', line: line.slice(0, STATUS_LINE_MAX), ...(day !== undefined && Number.isSafeInteger(day) && day >= 0 ? { day } : {}) });
+        },
+        stop: async (tunnel) => {
+          if (!hostSpeaks(h, '1.12')) throw new Error('this App cannot stop a reply; update it to stop one');
+          return !!((await call({ type: 'tunnel.stop', tunnel })) as { stopped?: unknown } | undefined)?.stopped;
+        },
+        onPrefs: (l) => add(listeners.prefs, l),
         onDisplay: (l) => add(listeners.display, l),
         onFrame: (l) => add(listeners.frame, l),
         onQuit: (l) => add(listeners.quit, l),
