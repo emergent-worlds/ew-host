@@ -213,7 +213,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           try {
             await call({ type: 'tunnel.send', tunnel, text, ...(typed && hostSpeaks(h, '1.10') ? { typed } : {}) });
           } catch (e) {
-            outputs.delete(tunnel);
+            // Only this message's own listener goes: a newer message to the same tunnel may have set its own since, and
+            // deleting that lost its reply (command-center #817 run 7, a line in Salt Harbor never answered).
+            if (outputs.get(tunnel) === onOutput) outputs.delete(tunnel);
             throw e;
           }
         },
