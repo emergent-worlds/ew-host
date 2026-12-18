@@ -203,10 +203,25 @@ export interface EnginePort {
   request(request: EngineRequest): Promise<unknown>;
   forecast(ask: ForecastAsk): Promise<unknown>;
   history(entity: number, kind: string, field: string): Promise<unknown>;
+  /**
+   * Undoes the folder's own last request (1.14), with what the named systems did in answer, keeping everyone else's
+   * changes; `undone` is false where the folder has made no request to undo since the port opened or its last undo.
+   * Absent on a port that cannot undo.
+   */
+  undo?(systems?: string[]): Promise<UndoResult>;
   subscribe(id: string, query: string, onRows: (r: Rows) => void): Promise<void>;
   unsubscribe(id: string): void;
   onTick(listener: ((tick: number, now: number) => void) | null): void;
   close(): void;
+}
+
+/** What an undo of a folder's own last request did (1.14): whether there was one, and the engine's report of it. */
+export interface UndoResult {
+  undone: boolean;
+  /** The changes put back, as the engine reports them. */
+  reverted?: unknown;
+  /** Values changed again by someone else since, kept as they are. */
+  kept?: unknown;
 }
 
 /**
@@ -230,8 +245,29 @@ export class EngineRelay implements EnginePort {
   describe(): Promise<unknown> {
     return call(this.ep, 'GET', '/api/describe');
   }
-  request(request: EngineRequest): Promise<unknown> {
-    return call(this.ep, 'POST', '/api/request', EngineRequest.parse(request));
+  /** Where the engine's history stood before the folder's last request, for its undo (1.14); null where there is none to undo. */
+  private lastRequestAt: number | null = null;
+
+  async request(request: EngineRequest): Promise<unknown> {
+    const body = EngineRequest.parse(request);
+    // The history's length before the request, read first: the request is applied at the end of a later tick, so its entries
+    // and anything its systems did in answer come after this point.
+    const before = await this.entries().catch(() => null);
+    const answer = await call(this.ep, 'POST', '/api/request', body);
+    this.lastRequestAt = before;
+    return answer;
+  }
+  /** Undoes the folder's last request, with what the named systems did in answer (1.14). */
+  async undo(systems: string[] = []): Promise<UndoResult> {
+    const since = this.lastRequestAt;
+    if (since === null) return { undone: false };
+    const r = (await call(this.ep, 'POST', '/api/undo', { since, systems })) as { reverted?: unknown; kept?: unknown } | null;
+    this.lastRequestAt = null;
+    return { undone: true, ...(r?.reverted !== undefined ? { reverted: r.reverted } : {}), ...(r?.kept !== undefined ? { kept: r.kept } : {}) };
+  }
+  private async entries(): Promise<number | null> {
+    const s = (await call(this.ep, 'GET', '/api/state')) as { entries?: unknown } | null;
+    return typeof s?.entries === 'number' && Number.isInteger(s.entries) && s.entries >= 0 ? s.entries : null;
   }
   forecast(ask: ForecastAsk): Promise<unknown> {
     return call(this.ep, 'POST', '/api/forecast', ForecastAsk.parse(ask));

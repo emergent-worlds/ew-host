@@ -19,6 +19,12 @@ export interface HostConnection {
   request(request: EngineRequest): Promise<unknown>;
   forecast(ask: ForecastAsk): Promise<unknown>;
   history(entity: number, kind: string, field: string): Promise<unknown>;
+  /**
+   * Undoes the page's own last change to the engine (1.14), with what the named systems did in answer to it, keeping
+   * everyone else's: a map's last stroke taken back. `undone` is false where there was no change of the page's to undo.
+   * A host before 1.14 cannot, so the connection refuses there with why.
+   */
+  undo(systems?: string[]): Promise<{ undone: boolean; reverted?: unknown; kept?: unknown }>;
   /** Subscribes to a query; `onRows` has the first rows, then what is added and removed after each tick. Returns the unsubscriber. */
   subscribe(query: string, onRows: (rows: { columns: string[]; added: Value[][]; removed: Value[][] }) => void): Promise<() => void>;
   onTick(listener: (tick: number, now: number) => void): () => void;
@@ -184,6 +190,10 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         request: (request) => call({ type: 'engine.request', request }),
         forecast: (forecast) => call({ type: 'engine.forecast', forecast }),
         history: (entity, kind, field) => call({ type: 'engine.history', entity, kind, field }),
+        undo: async (systems) => {
+          if (!hostSpeaks(h, '1.14')) throw new Error('this App cannot undo a change from here; update it, or ask the terminal agent to undo it');
+          return (await call({ type: 'engine.undo', ...(systems?.length ? { systems } : {}) })) as { undone: boolean; reverted?: unknown; kept?: unknown };
+        },
         subscribe: async (query, onRows) => {
           const id = `s${sub++}`;
           rows.set(id, onRows);

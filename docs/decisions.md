@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-18: 1.14, a tunnel's calls from the ledger, and a page's undo of its own last change
+
+**Decision.** `TunnelDescription` may carry `ledger`: the tunnel's calls over all time as the platform's ledger groups them (the count, the units they drew, the measured units a call takes, and the first and last call), which the App reads from `GET /v1/realities/{id}/calls` `byJob` (ew-platform `7e1e50e`). A page states each tunnel's cost from it, and multiplies `unitsPerCall` by the calls a long jump will make to state that jump's cost before it runs. A page may send `engine.undo`, with the systems whose answers go with it, and needs the grant to change the engine: the host undoes the page's own last request through its engine port (`EnginePort.undo`), keeping everyone else's changes, and answers whether there was one. `EngineRelay` keeps where the engine's history stood before the folder's last request (`/api/state`'s `entries`) and undoes from there with the engine's `/api/undo` under the folder's requester; the engine socket carries the call `undo` to the server that holds the engine, so a server built on `EngineRelay` answers it with no code of its own. The page's connection gains `undo(systems)`, refused with why on a host before 1.14, which is never sent the message. `HOST_CONTRACT` is 1.14.0 (`test/ledger-undo-1.14.test.ts`).
+
+**Alternatives.** The page computing the inverse of its own last change and requesting it, which cannot put back what a structure's systems did in answer (a map stroke is painted by the extent structure's paint system) and races everyone else's changes; the App's agent connection undoing on the page's behalf, which would undo the agent's own changes in the window too and acts under the wrong requester; the ledger read by the page itself, which cannot reach the platform from its sandbox.
+
+**Rationale.** Command-center #817 run 8: the map module's editing had no undo, and the App gives a page none; the pack's tunnels view and its cost-first estimate need each tunnel's cost, which the platform's ledger now groups (R04, R12).
+
 ## 2026-12-13: 1.13.1, a failed message to a tunnel takes away only its own listener
 
 **Decision.** A page keeps one output listener per tunnel, set as each message to that tunnel is sent. When a message fails, its `tell` now removes the tunnel's listener only if it is still the one that message set; a newer message's listener stays and its reply reaches the page. Patch release 1.13.1; nothing in the vocabulary changes.
