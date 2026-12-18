@@ -10,7 +10,7 @@
  * server also sends `{ ew: 2, rows: {...} }` for a subscription and `{ ew: 2, tick, now }` each tick.
  */
 import { z } from 'zod';
-import { EngineRefusal, EngineRequest, ForecastAsk, type EnginePort, type QueryResult, type Rows } from './engine.js';
+import { EngineRefusal, EngineRequest, ForecastAsk, type EnginePort, type QueryResult, type Rows, type UndoResult } from './engine.js';
 import type { Transport } from './transport.js';
 
 /** The largest file a connection may write into the running Reality's folder (1.6). */
@@ -32,6 +32,7 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('describe'), args: z.object({}).default({}) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('request'), args: z.object({ request: EngineRequest }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('forecast'), args: z.object({ forecast: ForecastAsk }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('undo'), args: z.object({ systems: z.array(z.string().min(1).max(200)).max(32).default([]) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('history'), args: z.object({ entity: z.number().int().nonnegative(), kind: z.string().min(1), field: z.string().min(1) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('subscribe'), args: z.object({ sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
@@ -120,6 +121,11 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
         case 'request': result = await engine.request(m.args.request); break;
         case 'forecast': result = await engine.forecast(m.args.forecast); break;
         case 'history': result = await engine.history(m.args.entity, m.args.kind, m.args.field); break;
+        // The folder's own last request undone (1.14), where the engine's port can.
+        case 'undo':
+          if (!engine.undo) throw new Error('this engine cannot undo a page’s change');
+          result = await engine.undo(m.args.systems);
+          break;
         case 'subscribe':
           subs.add(m.args.sub);
           await engine.subscribe(m.args.sub, m.args.query, (r) => transport.send({ ew: 2, rows: r }));
@@ -223,6 +229,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
     request: (request) => call('request', { request }),
     forecast: (forecast) => call('forecast', { forecast }),
     history: (entity, kind, field) => call('history', { entity, kind, field }),
+    undo: (systems) => call('undo', { systems: systems ?? [] }) as Promise<UndoResult>,
     subscribe: async (sub, query, onRows) => {
       rows.set(sub, onRows);
       await call('subscribe', { sub, query });

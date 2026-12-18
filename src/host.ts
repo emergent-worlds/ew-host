@@ -256,6 +256,12 @@ export class HostBridge {
       case 'engine.request':
         if (!this.granted('change')) throw refuse('not_asked', 'the manifest asks for no grant to change the engine');
         return engine().request(m.request);
+      case 'engine.undo': {
+        if (!this.granted('change')) throw refuse('not_asked', 'the manifest asks for no grant to change the engine');
+        const port = engine();
+        if (!port.undo) return missing('an undo of the page’s own change');
+        return port.undo(m.systems ?? []);
+      }
       case 'file.read':
       case 'file.write':
         if (!this.kept(m.path)) throw refuse('not_kept', `the contract keeps no files under ${m.path}`);

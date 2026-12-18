@@ -64,7 +64,7 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.13.0';
+export const HOST_CONTRACT = '1.14.0';
 
 /** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
 export const STATUS_LINE_MAX = 140;
@@ -103,6 +103,13 @@ export const TunnelDescription = z.object({
   model: z.string().nullable(),
   route: z.enum(['plan', 'own_key']).nullable(),
   reach: z.string().optional(),
+  /**
+   * The tunnel's calls over all time as the platform's ledger groups them (1.14; command-center #817 run 8), where the host
+   * can read it: the count, the compute units they drew and the measured units a call takes (decimal strings, as the
+   * platform keeps them), and the first and last call. A page states a tunnel's cost from it, and multiplies `unitsPerCall`
+   * by the calls a long jump will make to state that jump's cost before it runs.
+   */
+  ledger: z.object({ calls: z.number().int().nonnegative(), units: z.string().max(40), unitsPerCall: z.string().max(40), firstAt: z.string().max(40), lastAt: z.string().max(40) }).optional(),
 });
 export type TunnelDescription = z.infer<typeof TunnelDescription>;
 
@@ -169,6 +176,12 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional(), text: z.string().min(1).max(4000).optional() }).strict(),
   /** The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L). */
   z.object({ ...req, type: z.literal('tunnel.describe') }).strict(),
+  /**
+   * Undoes the page's own last change to the engine (1.14; command-center #817 run 8): what its last `engine.request` changed,
+   * with what the named systems did in answer to it (a paint request is carried out by a structure's paint system), keeping
+   * everyone else's changes. Needs the grant to change the engine. The host answers whether there was a change to undo.
+   */
+  z.object({ ...req, type: z.literal('engine.undo'), systems: z.array(z.string().min(1).max(200)).max(32).optional() }).strict(),
   /**
    * A line to the terminal agent from play (1.13; command-center #688, stage N), in system mode or as a change the person asks
    * for, in the same chat as the terminal: its reply streams as `agent.output`, and the host answers with the whole reply and
