@@ -64,7 +64,7 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.14.0';
+export const HOST_CONTRACT = '1.15.0';
 
 /** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
 export const STATUS_LINE_MAX = 140;
@@ -121,6 +121,33 @@ export const AgentDecision = z.object({
   choices: z.array(z.string().max(80)).max(8),
 });
 export type AgentDecision = z.infer<typeof AgentDecision>;
+
+/**
+ * A what-if's projection, returned with the terminal agent's reply to a line from play (1.15; command-center #817 run 8,
+ * X11): the change asked about, the ticks asked and each run reached, the span every difference holds as of, why the
+ * forecast was cut short where it was, and each difference by its label, without and with the change, in how many runs.
+ * The preview's rows are the terminal's; a page is given the findings.
+ */
+export const AgentProjection = z.object({
+  intent: z.string().max(2000),
+  aheadMinutes: z.number().nonnegative(),
+  ticksAsked: z.number().int().nonnegative(),
+  tickMinutes: z.number().nonnegative(),
+  runs: z.array(z.object({ seed: z.number().int(), ticks: z.number().int().nonnegative() })).max(64),
+  reached: z.object({ ticks: z.number().int().nonnegative(), minutes: z.number().nonnegative() }),
+  complete: z.boolean(),
+  cutShort: z.string().max(2000).optional(),
+  differences: z.array(z.object({ label: z.string().max(400), without: z.string().max(400).optional(), with: z.string().max(400).optional(), runs: z.number().int().nonnegative() })).max(200),
+});
+export type AgentProjection = z.infer<typeof AgentProjection>;
+
+/** The page's projection of a what-if's projection as the agent gives it: the findings only, checked; nothing where it is not one. */
+export function agentProjection(x: unknown): AgentProjection | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const { intent, aheadMinutes, ticksAsked, tickMinutes, runs, reached, complete, cutShort, differences } = x as Record<string, unknown>;
+  const r = AgentProjection.safeParse({ intent, aheadMinutes, ticksAsked, tickMinutes, runs, reached, complete, ...(cutShort === undefined ? {} : { cutShort }), differences });
+  return r.success ? r.data : undefined;
+}
 
 /** How a line reaches the terminal agent from play (1.13): in system mode, or as a change the person asks for. */
 export const AgentMode = z.enum(['system', 'change']);

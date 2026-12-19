@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -41,7 +41,7 @@ export interface HostHandlers {
    * A line from play to the terminal agent, in the same chat as the terminal (1.13; command-center #688, stage N): `output`
    * streams its reply, and the handler answers with the whole reply and any decision it asks.
    */
-  agentSend?(text: string, mode: 'system' | 'change', output: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision }>;
+  agentSend?(text: string, mode: 'system' | 'change', output: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision; projection?: unknown }>;
   /**
    * The person's answer to a decision the terminal agent asked, by the proposal or card it names (1.13): the agent makes,
    * plans again or drops the proposal, and the handler answers with its reply. A stale decision is refused.
@@ -302,7 +302,11 @@ export class HostBridge {
         const output = (text: string, done: boolean, decision?: AgentDecision) => {
           if (streams) this.send({ ew: PROTOCOL_VERSION, type: 'agent.output', text, done, ...(decision ? { decision } : {}) });
         };
-        return h.agentSend(m.text, m.mode, output);
+        const reply = await h.agentSend(m.text, m.mode, output);
+        // A what-if's projection goes to a page that took 1.15's vocabulary, as its findings only (X11).
+        const { projection, ...rest } = reply;
+        const p = this.pageSpeaks('1.15') ? agentProjection(projection) : undefined;
+        return p ? { ...rest, projection: p } : rest;
       }
       case 'decision.answer':
         if ((asks?.agent ?? 'none') === 'none') throw refuse('not_asked', 'the manifest asks for no terminal agent');
