@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -57,9 +57,10 @@ export interface HostConnection {
   open(surface: 'agent' | 'menu' | 'library' | 'settings' | 'pleroma' | 'copies', item?: string, text?: string): Promise<void>;
   /**
    * Sends a line from play to the terminal agent, in system mode or as a change the person asks for (1.13): `onOutput` streams
-   * its reply, and the answer is the whole reply with any decision it asks. A host before 1.13 refuses with why.
+   * its reply, and the answer is the whole reply with any decision it asks, and since 1.15 a what-if's projection
+   * (`projection`, X11). A host before 1.13 refuses with why.
    */
-  agent(text: string, mode: 'system' | 'change', onOutput?: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision }>;
+  agent(text: string, mode: 'system' | 'change', onOutput?: (text: string, done: boolean, decision?: AgentDecision) => void): Promise<{ text: string; decision?: AgentDecision; projection?: AgentProjection }>;
   /** Answers a decision the terminal agent asked, by the proposal or card it names (1.13): the agent's reply. */
   answer(proposal: string, choice: string, note?: string): Promise<{ text: string; decision?: AgentDecision }>;
   /** Offers the person a file to save where they choose: its name, and its bytes in base64. */
@@ -239,7 +240,7 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot take a line for the terminal agent from play; update it, or open the terminal');
           agentOutput = onOutput ?? null;
           try {
-            return (await call({ type: 'agent.send', text, mode })) as { text: string; decision?: AgentDecision };
+            return (await call({ type: 'agent.send', text, mode })) as { text: string; decision?: AgentDecision; projection?: AgentProjection };
           } finally {
             if (agentOutput === onOutput) agentOutput = null;
           }

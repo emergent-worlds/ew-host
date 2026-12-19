@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-19: 1.15 carries a what-if's projection with the terminal agent's reply to play
+
+**Decision.** The reply to `agent.send` may carry `projection` (`AgentProjection`): the change asked about, the ticks asked and each run reached, the span every difference holds as of, why the forecast was cut short where it was, and each difference by its label, without and with the change, in how many runs. The host checks it and sends only these findings, and only to a page whose ready reports 1.15; the preview's rows stay with the terminal.
+
+**Alternatives.** Passing the agent's `ProjectionView` through as it is, which would carry up to sixty rows of raw query answers to every page and give a page no checked shape; a separate message for the projection, which a page would have to match to its reply.
+
+**Rationale.** Command-center #817 run 8, X11, after ew-agent #97 (857e7cd): the pack draws the projection in its feed.
+
 ## 2026-12-18: 1.14, a tunnel's calls from the ledger, and a page's undo of its own last change
 
 **Decision.** `TunnelDescription` may carry `ledger`: the tunnel's calls over all time as the platform's ledger groups them (the count, the units they drew, the measured units a call takes, and the first and last call), which the App reads from `GET /v1/realities/{id}/calls` `byJob` (ew-platform `7e1e50e`). A page states each tunnel's cost from it, and multiplies `unitsPerCall` by the calls a long jump will make to state that jump's cost before it runs. A page may send `engine.undo`, with the systems whose answers go with it, and needs the grant to change the engine: the host undoes the page's own last request through its engine port (`EnginePort.undo`), keeping everyone else's changes, and answers whether there was one. `EngineRelay` keeps where the engine's history stood before the folder's last request (`/api/state`'s `entries`) and undoes from there with the engine's `/api/undo` under the folder's requester; the engine socket carries the call `undo` to the server that holds the engine, so a server built on `EngineRelay` answers it with no code of its own. The page's connection gains `undo(systems)`, refused with why on a host before 1.14, which is never sent the message. `HOST_CONTRACT` is 1.14.0 (`test/ledger-undo-1.14.test.ts`).
