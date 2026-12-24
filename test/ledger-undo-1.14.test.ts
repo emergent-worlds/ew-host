@@ -24,7 +24,7 @@ function fakeEngine() {
     if (path === '/api/request') { entries += 2; return json({ queued: true }); }
     if (path === '/api/undo') return json({ reverted: [{ entity: 7, kind: 'ew:extent', field: 'cells' }], kept: [] });
     return json({});
-  }) as typeof fetch;
+  }) as typeof globalThis.fetch;
   return { asked, relay: new EngineRelay({ url: 'http://engine.invalid', token: 'page', fetch }) };
 }
 
