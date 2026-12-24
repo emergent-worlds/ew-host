@@ -76,6 +76,13 @@ export const ForecastAsk = z
     ticks: z.number().int().positive().max(100_000),
     seeds: z.array(z.number().int().nonnegative()).default([]),
     changes: z.array(Command).default([]),
+    /** How much world time each tick of the copies advances, where not the Reality's own (engine server `tick_length`). */
+    tick_length: z.number().int().positive().optional(),
+    /**
+     * Conditions the copies watch, written as in `engine:watch`'s `on`: on a thing, or a query after `?` on the whole world.
+     * The answer says in how many runs, and when, each first held (engine:core 2.4.0; command-center #817 step 4, EE-1).
+     */
+    watches: z.array(z.object({ entity: z.number().int().nonnegative().optional(), on: z.string().min(1).max(20_000) }).strict()).max(32).optional(),
   })
   .strict();
 export type ForecastAsk = z.infer<typeof ForecastAsk>;
