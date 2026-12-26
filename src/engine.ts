@@ -55,15 +55,25 @@ export type Value = z.infer<typeof Value>;
 export const Command = z.object({ op: z.string().min(1) }).passthrough();
 export type Command = z.infer<typeof Command>;
 
-/** A request: commands applied together at the end of the next tick. */
+/**
+ * A request: commands applied together at the end of the next tick. Marked `settle` (1.17; command-center #817 step 4, round
+ * eight), it is taken at once and the Reality settled with no world time passing (the engine's `POST /api/settle`): every
+ * request waiting applies, and the systems its structures mark to settle run until nothing more changes, so a page files an
+ * act and reads its effect, any refusal and what was recorded on the answer's return, whether the clock runs or not. A
+ * settling request may carry no commands, to settle what already waits. Its answer is the engine's report with `settled`
+ * true; an engine that cannot settle answers `settled: false`, its commands, if any, filed as a plain request, so the page
+ * lets time run instead.
+ */
 export const EngineRequest = z
   .object({
-    commands: z.array(Command).min(1),
+    commands: z.array(Command),
     when: z.string().optional(),
     whole: z.boolean().default(false),
     id: z.string().max(200).optional(),
+    settle: z.boolean().optional(),
   })
-  .strict();
+  .strict()
+  .refine((r) => r.settle === true || r.commands.length > 0, { message: 'a request carries at least one command, unless it settles', path: ['commands'] });
 export type EngineRequest = z.infer<typeof EngineRequest>;
 
 export const QueryResult = z.object({ columns: z.array(z.string()), rows: z.array(z.array(Value)) });
@@ -256,13 +266,36 @@ export class EngineRelay implements EnginePort {
   private lastRequestAt: number | null = null;
 
   async request(request: EngineRequest): Promise<unknown> {
-    const body = EngineRequest.parse(request);
+    const parsed = EngineRequest.parse(request);
+    const { settle, ...body } = parsed;
+    if (settle) return this.settle(body);
     // The history's length before the request, read first: the request is applied at the end of a later tick, so its entries
     // and anything its systems did in answer come after this point.
     const before = await this.entries().catch(() => null);
     const answer = await call(this.ep, 'POST', '/api/request', body);
     this.lastRequestAt = before;
     return answer;
+  }
+  /**
+   * Files a request, if it carries commands, and settles the Reality at once (1.17): the engine's `POST /api/settle`, with the
+   * request as its body, answers what applied and which settling systems ran, with `settled` true. An engine before settling
+   * (emergence-engine-rs 2dcaa97) has no such route: the commands are then filed as a plain request and the answer says
+   * `settled: false`, so the page lets time run to see what comes of them.
+   */
+  private async settle(body: Omit<EngineRequest, 'settle'>): Promise<unknown> {
+    const filing = body.commands.length > 0;
+    const before = filing ? await this.entries().catch(() => null) : null;
+    try {
+      const answer = await call(this.ep, 'POST', '/api/settle', filing ? body : undefined);
+      if (filing) this.lastRequestAt = before;
+      return { ...(answer && typeof answer === 'object' ? answer : {}), settled: true };
+    } catch (e) {
+      if (!(e instanceof EngineRefusal) || (e.status !== 404 && e.status !== 405)) throw e;
+    }
+    if (!filing) return { settled: false };
+    const answer = await call(this.ep, 'POST', '/api/request', body);
+    this.lastRequestAt = before;
+    return { ...(answer && typeof answer === 'object' ? answer : {}), settled: false };
   }
   /** Undoes the folder's last request, with what the named systems did in answer (1.14). */
   async undo(systems: string[] = []): Promise<UndoResult> {

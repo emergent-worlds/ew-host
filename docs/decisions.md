@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-26: 1.17, a request that settles
+
+**Decision.** `EngineRequest` may be marked `settle`. The request is then taken at once and the Reality settled with no world time passing: `EngineRelay` posts it to the engine's `POST /api/settle` (emergence-engine-rs 2dcaa97), which applies every request waiting and runs the systems their structures mark to settle until nothing more changes, and answers the engine's report with `settled: true`. A settling request may carry no commands, to settle what already waits; it then leaves the undo of the page's last request as it was. An engine before settling has no such route (404 or 405): the commands, if any, are filed as a plain request and the answer says `settled: false`, so the page lets time run instead. The engine socket carries it as the call `request`, so a server built on `EngineRelay` settles with no code of its own. The page's connection sends a settling request only to a host whose hello reports 1.17, and refuses it with why on an older one. `HOST_CONTRACT` is 1.17.0 (`test/settle-1.17.test.ts`).
+
+**Alternatives.** A message of its own (`engine.settle`) and an `EnginePort.settle`, which every port that wraps the relay (the App's local engine, its reconnecting connection) would have to pass on before a page could settle; a page advancing the clock a tick after each act, as before, which moves world time for every decree or purchase and cannot run while the clock is held.
+
+**Rationale.** Command-center #817 step 4, round eight: structures f0489f3 (#79) mark the systems that carry out acts, record what they made and derive values as settling, so an act filed and settled shows its effect, any refusal and its record in the same turn. A request was the one path every host already carries to the engine.
+
 ## 2026-12-19: 1.15 carries a what-if's projection with the terminal agent's reply to play
 
 **Decision.** The reply to `agent.send` may carry `projection` (`AgentProjection`): the change asked about, the ticks asked and each run reached, the span every difference holds as of, why the forecast was cut short where it was, and each difference by its label, without and with the change, in how many runs. The host checks it and sends only these findings, and only to a page whose ready reports 1.15; the preview's rows stay with the terminal.
