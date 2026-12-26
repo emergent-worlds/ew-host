@@ -64,7 +64,7 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.15.0';
+export const HOST_CONTRACT = '1.17.0';
 
 /** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
 export const STATUS_LINE_MAX = 140;

@@ -188,7 +188,11 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         query: (query) => call({ type: 'engine.query', query }) as Promise<QueryResult>,
         entity: (entity) => call({ type: 'engine.entity', entity }),
         describe: () => call({ type: 'engine.describe' }),
-        request: (request) => call({ type: 'engine.request', request }),
+        // A settling request (1.17) is sent only to a host that speaks it; an older one would refuse the whole message.
+        request: (request) => {
+          if (request.settle && !hostSpeaks(h, '1.17')) return Promise.reject(new Error('this App cannot settle the Reality from here; let time run to see what comes of the request'));
+          return call({ type: 'engine.request', request });
+        },
         forecast: (forecast) => call({ type: 'engine.forecast', forecast }),
         history: (entity, kind, field) => call({ type: 'engine.history', entity, kind, field }),
         undo: async (systems) => {

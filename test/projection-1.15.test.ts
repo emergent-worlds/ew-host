@@ -4,7 +4,7 @@
  * difference without and with the change), checked, and a page that reported an earlier contract none.
  */
 import { describe, expect, it } from 'vitest';
-import { agentProjection, connectHost, EngineRelay, HOST_CONTRACT, HostBridge, Manifest, pairedTransports, type HostHandlers } from '../src/index.js';
+import { agentProjection, connectHost, EngineRelay, HOST_CONTRACT, HostBridge, Manifest, pairedTransports, speaks, type HostHandlers } from '../src/index.js';
 
 const display = { theme: 'light', textSize: 'default', contrast: 'default', motion: 'full', language: 'en' } as const;
 const frame = { agent: { width: 160, height: 40 }, menu: { width: 48, height: 40 } };
@@ -33,7 +33,7 @@ async function page(contract: string, handlers: HostHandlers) {
 }
 
 describe('1.15: a what-if\'s projection with the agent\'s reply', () => {
-  it('serves contract 1.15', () => expect(HOST_CONTRACT).toBe('1.15.0'));
+  it('serves contract 1.15 or later', () => expect(speaks(HOST_CONTRACT, '1.15')).toBe(true));
 
   it('gives a page on 1.15 the findings, checked, with the reply', async () => {
     const [hostSide, pageSide] = pairedTransports();
