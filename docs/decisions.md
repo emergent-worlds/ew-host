@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-28: a new Reality's first files, written in one place
+
+**Decision.** `start.ts` writes the manifest and the engine's start file of a new Reality from one of four choices: the standard set, nothing, a set someone names, or like a Reality that exists (its structures as they stand, its first-party templates, pack and modules, and none of its contents). A structure found only inside that Reality is carried whole as one of the new one's `local_structures`.
+
+**Rationale.** Command-center #575, gap A1: every new Reality was given 18 structures, two sets of templates and the standard pack, from two copies of one list, in the App and in the connector. The founder's word: "It shouldn't auto give like however many structures we consider the default".
+
+**Alternatives.** The platform writing the files, a further route for what is two small files; copying the Reality and emptying it, which cannot tell its setup from its contents.
+
 ## 2026-12-28: 1.19, whom a line to a tunnel is for
 
 **Decision.** A page's message to a tunnel may carry `about`: the id, and the name as shown, of the one thing of the world the tunnel speaks for in it. The page host passes it to the tunnel's run. It is sent only to a host that speaks 1.19, since an older one refuses a message with a field it does not know.
