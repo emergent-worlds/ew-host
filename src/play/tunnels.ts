@@ -135,6 +135,8 @@ export interface TunnelRun<Engine, Models, Turn> {
   history: Turn[]; signal: AbortSignal; settings: unknown; shared?: string; typed?: string;
   /** The one thing of the world it speaks for in this line (1.19), where it speaks for many. */
   about?: TunnelAbout;
+  /** A turn it takes on its own, with no line from anyone (command-center #575, gap B; `turns.ts`). */
+  alone?: boolean;
 }
 
 /**
@@ -185,7 +187,9 @@ export interface TunnelHostDeps<Engine extends object, Models, Turn> {
  * A tunnel handler; `reset` has the next line read the models again, after a job moved to the person's key (3.3j); `stop`
  * abandons a tunnel's reply in flight (1.12), whose message then fails as stopped. It answers whether a reply was in flight.
  */
-export type TunnelSend = NonNullable<HostHandlers['tunnelSend']> & { reset(): void; stop(tunnel: string): boolean; describe(talkable?: string[]): Promise<TunnelDescription[]> };
+export type TunnelSend = NonNullable<HostHandlers['tunnelSend']> & { reset(): void; stop(tunnel: string): boolean; describe(talkable?: string[]): Promise<TunnelDescription[]>;
+  /** Gives a tunnel a turn of its own (`TurnHost.tell`): it stops no reply to a person, and what it says is for the record. */
+  turn(tunnel: string, note: string): Promise<{ text: string }> };
 
 export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHostDeps<Engine, Models, Turn>): TunnelSend {
   const memory = new Map<string, Turn[]>();
@@ -203,7 +207,8 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
     declared.catch(() => (declared = undefined));
     return declared;
   };
-  const send: NonNullable<HostHandlers['tunnelSend']> = async (tunnel, text, output, typed, about) => {
+  const send: NonNullable<HostHandlers['tunnelSend']> = (tunnel, text, output, typed, about) => run(tunnel, text, output, typed, about, false);
+  const run = async (tunnel: string, text: string, output: Parameters<NonNullable<HostHandlers['tunnelSend']>>[2], typed: string | undefined, about: TunnelAbout | undefined, alone: boolean): Promise<void> => {
     const pack = await decls();
     let decl = pack.find((t) => t.name === tunnel);
     let runAs = tunnel;
@@ -243,8 +248,8 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
     const remembers = decl.memory !== false;
     const kept = await d.runner.memoryOf(engine, decl.name).catch(() => null);
     const abort = new AbortController();
-    flight.get(tunnel)?.abort();
-    flight.set(tunnel, abort);
+    // STOP is for what a person waits on; a turn of the tunnel's own neither ends a reply nor is ended by the next line.
+    if (!alone) { flight.get(tunnel)?.abort(); flight.set(tunnel, abort); }
     try {
       const history = !remembers ? [] : kept ? kept.history : memory.get(tunnel) ?? [];
       const r = await d.runner.tell({
@@ -253,6 +258,7 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
         // The line the person typed, so the safety check reads it alone as their turn (ew-agent #98; #817 run 8 replay 3, B-23).
         ...(typed !== undefined ? { typed } : {}),
         ...(about ? { about } : {}),
+        ...(alone ? { alone } : {}),
       }, text, (said, done, turn) => (turn ? output(said, done, turn) : output(said, done)));
       if (remembers && !kept) memory.set(tunnel, [...(memory.get(tunnel) ?? []), ...r.turns].slice(-TUNNEL_MEMORY));
     } catch (e) {
@@ -286,7 +292,12 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
       return [{ name, job, model: at.model, route: at.route, ...(mine ? { reach: mine.reach } : {}) }];
     });
   };
-  return Object.assign(send, { reset: () => void (port = undefined), stop, describe });
+  const turn = async (tunnel: string, note: string) => {
+    let text = '';
+    await run(tunnel, note, (said) => void (text = said), undefined, undefined, true);
+    return { text };
+  };
+  return Object.assign(send, { reset: () => void (port = undefined), stop, describe, turn });
 }
 
 /** How long a typed line's check answers again for the same line: a negotiated scene sends it to several tunnels. */

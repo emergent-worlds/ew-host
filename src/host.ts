@@ -85,6 +85,8 @@ export interface BridgeOptions {
   reality: { name: string; version: string };
   display: Display;
   frame: FrameInsets;
+  /** `host` where whatever runs the world wakes its tunnels (1.20, `play/turns.ts`). */
+  turns?: 'host';
 }
 
 const refuse = (code: string, message: string) => new HostRefusal(code, message);
@@ -108,7 +110,7 @@ export class HostBridge {
       ew: PROTOCOL_VERSION,
       type: 'hello',
       reality: o.reality,
-      folder: { name: o.manifest.name, version: o.manifest.version, kind: o.manifest.kind, contract: HOST_CONTRACT },
+      folder: { name: o.manifest.name, version: o.manifest.version, kind: o.manifest.kind, contract: HOST_CONTRACT, ...(o.turns ? { turns: o.turns } : {}) },
       display: o.display,
       frame: o.frame,
       grants: asks?.grants ?? [],
