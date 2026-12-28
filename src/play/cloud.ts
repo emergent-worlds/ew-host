@@ -88,6 +88,8 @@ export interface CloudEngineOptions {
    * F29): begun, with the bytes it sends once known, and landed or failed.
    */
   onSave?: (save: ServerSave) => void;
+  /** Called as the connection is admitted, with whether the session's server wakes the Reality's tunnels (`turns.ts`; an older one does not). */
+  onTurns?: (byHost: boolean) => void;
 }
 
 /**
@@ -207,9 +209,9 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
       ws.send(JSON.stringify({ ew: 2, ...(o.resume ? { resume: o.ticket } : { join: o.ticket }), folder: o.folder }));
     });
     ws.addEventListener('message', (e) => {
-      let m: { admitted?: boolean; resume?: unknown } | null;
+      let m: { admitted?: boolean; resume?: unknown; turns?: unknown } | null;
       try {
-        m = JSON.parse(String(e.data)) as { admitted?: boolean; resume?: unknown } | null;
+        m = JSON.parse(String(e.data)) as { admitted?: boolean; resume?: unknown; turns?: unknown } | null;
       } catch {
         return;
       }
@@ -225,7 +227,7 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
       }
       if (settled || !m) return;
       if (m.admitted && typeof m.resume === 'string') o.onCredential?.(m.resume);
-      if (m.admitted) finish();
+      if (m.admitted) { o.onTurns?.(m.turns === 'host'); finish(); }
     });
     ws.addEventListener('close', (e) => closed({ ...(typeof e.code === 'number' ? { code: e.code } : {}), ...(typeof e.reason === 'string' ? { reason: e.reason } : {}) }));
     ws.addEventListener('error', () => finish(failed('the Reality could not be reached')));

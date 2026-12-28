@@ -64,7 +64,7 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.19.0';
+export const HOST_CONTRACT = '1.20.0';
 
 /**
  * The one thing of the world a tunnel is asked to speak for in a message (1.19; command-center #894), where one tunnel
@@ -270,8 +270,10 @@ export const Hello = z
     /**
      * The folder hosted. `contract` (1.10) is the host contract version the host serves it on; a host before 1.10 sends
      * none. It sits in `folder`, whose unknown keys a page before 1.10 drops, because the hello itself is strict there.
+     * `turns` (1.20; command-center #575) is `host` where whatever runs the world wakes its tunnels by its `ew:wake` rows,
+     * with the page open or closed, so the page keeps no timer of its own for them.
      */
-    folder: z.object({ name: z.string(), version: z.string(), kind: z.string(), contract: z.string().optional() }),
+    folder: z.object({ name: z.string(), version: z.string(), kind: z.string(), contract: z.string().optional(), turns: z.literal('host').optional() }),
     display: Display,
     frame: FrameInsets,
     /** The grants the folder's requester holds, as the person allowed them. */

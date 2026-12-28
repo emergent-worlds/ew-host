@@ -576,3 +576,11 @@ Without the step that stops a held message reaching other listeners, a core list
 ### 2026-10-20: Stable saved image intent namespace
 
 The native App supplies only a domain-separated SHA-256 namespace of the current account and Reality folder. It remains stable across session, device and relaunch. The module retains each journal under this namespace; a new copy or account uses a separate namespace without reading, resetting or releasing the old original. This namespace is not permission. The API still checks current original authority. A saved intent with a missing original in the same namespace remains unresolved and never automatically dispatches again. The current server Host grant does not advertise imageOriginals or this namespace, so this native recovery release does not implement server, Studio or away image recovery; previous exact component pins remain available.
+
+### 2026-12-28: Whatever runs the world wakes its tunnels
+
+**Decision.** A tunnel that acts on its own is woken by the session's server, or by the App for a Reality on the person's computer, and not by its page (command-center #575, gap B). `TurnRunner` (`./play`) reads the world's `ew:wake` rows; `tunnelHandler().turn` gives the turn; contract 1.20's hello says `folder.turns: "host"`, and a page that hears it keeps no timer of its own. The runner does not read `ew:cadence`, which stays the page's, so an older page and a newer host never both take one turn.
+
+**Alternatives.** The page's timers, which stop as the page closes and which only one pack has; a hidden page kept open in the cloud, which holds a browser's memory for each world.
+
+**Rationale.** A character lives while its world runs, whichever pack shows it or none does.
