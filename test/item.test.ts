@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { checkItem, itemFiles, ITEM_KINDS, nextVersion, type ScriptRead } from '../src/index.js';
+
+/** A stand-in for the host's reader: a line saying BROKEN does not read. */
+const reader = (source: string): ScriptRead => {
+  const at = source.split('\n').findIndex((l) => l.includes('BROKEN'));
+  return { ...(at >= 0 ? { problem: { line: at + 1, message: 'Unexpected token' } } : {}), exportsDefault: source.includes('export default'), imports: [...source.matchAll(/from '([^']+)'/g)].map((m) => m[1]!) };
+};
+const make = (kind: (typeof ITEM_KINDS)[number], name = 'rain-bell') => itemFiles({ kind, name: kind === 'structure' ? 'rain:bell' : name, owner: 'me', description: 'A bell.' });
+const said = (files: Map<string, string | null>) => checkItem(files, reader).problems.map((p) => `${p.path}${p.line ? `:${p.line}` : ''} ${p.message}`);
+
+describe('the check of an item as it is written', () => {
+  it.each(ITEM_KINDS)('the first files of a %s are whole', (kind) => { expect(said(make(kind))).toEqual([]); });
+  it('says which file and which line does not read', () => {
+    const f = make('module'); f.set('module.js', 'export default {\n  mount() {\n BROKEN');
+    expect(said(f)).toEqual(['module.js:3 Unexpected token']);
+  });
+  it('holds a module to its slot, its file and its default export', () => {
+    const f = make('module'); f.set('contract.json', '{"module":"gone.js","fills":[]}');
+    expect(said(f)).toEqual(['contract.json fills: name at least one slot, as { "giver": "narrative-protagonist", "slot": "page" }', 'contract.json module: the item has no file gone.js']);
+    const g = make('module'); g.set('module.js', 'const a = 1;');
+    expect(said(g)[0]).toContain('no default export');
+    const h = make('module'); h.delete('contract.json');
+    expect(said(h)[0]).toContain('contract.json there is none');
+  });
+  it('holds a page and its scripts to the item\'s own files', () => {
+    const f = make('pack'); f.set('index.html', '<p>\n<script src="https://cdn.example/x.js"></script><img src="crest.svg">'); f.set('page.js', "import x from 'react';\nimport y from './gone.js';");
+    expect(said(f)).toEqual(['index.html:2 it loads https://cdn.example/x.js; a page loads only the item\'s own files', 'index.html:2 it loads crest.svg, and the item has no such file', "page.js it imports react; a script imports only the item's own files, by a relative address such as ./other.js", 'page.js it imports ./gone.js, and the item has no such file']);
+  });
+  it('holds a tunnel to its declaration and its words', () => {
+    const f = make('pack'), m = JSON.parse(f.get('manifest.json')!); m.asks.models = { tunnels: ['dealer', 'ghost'] };
+    f.set('manifest.json', JSON.stringify(m)); f.set('contract.json', JSON.stringify({ tunnels: [{ name: 'dealer', description: 'Deals.', acts_on: { messages: true } }] }));
+    expect(said(f)).toEqual(['contract.json tunnels: the manifest asks a model for ghost, which is not declared here', 'tunnels/dealer.md there is none; it holds the words the tunnel dealer is given']);
+  });
+  it('holds a structure to its manifest, and refuses what is not made here', () => {
+    const f = make('structure'); f.set('structure.json', f.get('structure.json')!.replace('0.1.0', '0.2.0'));
+    expect(said(f)[0]).toContain('the manifest is version 0.1.0, the structure 0.2.0');
+    const g = make('module'); g.set('manifest.json', g.get('manifest.json')!.replace('"module"', '"reality"'));
+    expect(said(g)[0]).toContain('a module, a pack or a structure is made here');
+    expect(said(new Map())).toEqual(['manifest.json there is none; every item has one']);
+  });
+  it('raises the version of a change that names none of its own', () => {
+    expect([nextVersion('1.2.3', '1.2.3'), nextVersion('1.2.3', '2.0.0'), nextVersion('1.2.3', '1.0.0'), nextVersion(undefined, '0.1.0')]).toEqual(['1.2.4', '2.0.0', '1.2.4', '0.1.0']);
+  });
+});

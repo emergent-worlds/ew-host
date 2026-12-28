@@ -1,0 +1,103 @@
+/**
+ * The check of a module, a pack or a structure as it is written (command-center #575, gap A2): its manifest, its contract or
+ * structure file, every file they name, and that each script reads as a module. It runs nothing. What it finds is said with
+ * the file and, where there is one, the line, so that whoever writes the item mends it before it is saved. The check before
+ * listing (`listing-check.ts`) is another and stays as it was.
+ */
+import semver from 'semver';
+import { readContract, type FolderContract } from './contract.js';
+import { readManifest, type Manifest } from './manifest.js';
+import { readStructure } from './structure.js';
+
+export const ITEM_KINDS = ['module', 'pack', 'structure'] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+export const isItemKind = (k: unknown): k is ItemKind => (ITEM_KINDS as readonly unknown[]).includes(k);
+
+export interface ItemProblem { path: string; line?: number; message: string }
+/** What a reader of scripts says of one: where it does not read, or whether it has a default export. */
+export interface ScriptRead { problem?: { line: number; message: string }; exportsDefault: boolean; imports?: readonly string[] }
+export interface ItemCheck { problems: ItemProblem[]; manifest?: Manifest; contract?: FolderContract }
+
+const SCRIPT = /\.m?js$/;
+const inside = (from: string, to: string): string | null => {
+  const parts = from.split('/').slice(0, -1);
+  for (const p of to.split(/[?#]/)[0]!.split('/')) if (p === '..') { if (!parts.length) return null; parts.pop(); } else if (p && p !== '.') parts.push(p);
+  return parts.join('/');
+};
+
+/** Checks an item's files, by path; a file that is no text has null. `readScript` is the host's own reader of JavaScript. */
+export function checkItem(files: ReadonlyMap<string, string | null>, readScript?: (source: string) => ScriptRead): ItemCheck {
+  const problems: ItemProblem[] = [], say = (path: string, message: string, line?: number) => void problems.push({ path, ...(line === undefined ? {} : { line }), message });
+  const text = files.get('manifest.json');
+  if (typeof text !== 'string') return { problems: [{ path: 'manifest.json', message: 'there is none; every item has one' }] };
+  const read = readManifest(text);
+  if (!read.valid) return { problems: read.issues.map((i) => ({ path: 'manifest.json', message: `${i.path ? `${i.path}: ` : ''}${i.message}` })) };
+  const manifest = read.manifest;
+  if (!isItemKind(manifest.kind)) say('manifest.json', `kind: this is a ${manifest.kind}; a module, a pack or a structure is made here`);
+
+  let contract: FolderContract | undefined;
+  const contractText = files.get('contract.json');
+  if (typeof contractText === 'string') {
+    const c = readContract(contractText);
+    if (c.valid) contract = c.contract;
+    else for (const i of c.issues) say('contract.json', `${i.path ? `${i.path}: ` : ''}${i.message}`);
+  } else if (manifest.kind === 'module') say('contract.json', 'there is none; a module says there which slot it fills and which file is its code');
+
+  const scripts = new Map<string, ScriptRead>();
+  const script = (path: string) => {
+    const known = scripts.get(path);
+    if (known) return known;
+    const source = files.get(path);
+    if (typeof source !== 'string' || !readScript) return undefined;
+    const r = readScript(source);
+    scripts.set(path, r);
+    if (r.problem) say(path, r.problem.message, r.problem.line);
+    for (const to of r.imports ?? []) {
+      if (!/^\.{0,2}\//.test(to)) { say(path, `it imports ${to}; a script imports only the item's own files, by a relative address such as ./other.js`); continue; }
+      const at = inside(path, to);
+      if (at === null || !files.has(at)) say(path, `it imports ${to}, and the item has no such file`);
+    }
+    return r;
+  };
+
+  if (manifest.kind === 'module' && contract) {
+    if (!contract.module) say('contract.json', 'module: name the file that is the module\'s code, such as module.js');
+    if (!contract.fills.length && !contract.gives.length) say('contract.json', 'fills: name at least one slot, as { "giver": "narrative-protagonist", "slot": "page" }');
+  }
+  if (contract?.module) {
+    if (!files.has(contract.module)) say('contract.json', `module: the item has no file ${contract.module}`);
+    else if (manifest.kind === 'module' && script(contract.module)?.exportsDefault === false && !scripts.get(contract.module)?.problem) say(contract.module, 'it has no default export; the slot takes the module\'s default export');
+  }
+  if (manifest.kind === 'pack') {
+    const web = manifest.entry?.web;
+    if (!web) say('manifest.json', 'entry: a pack names its page, as { "web": "index.html" }');
+    else {
+      const html = files.get(web);
+      if (html === undefined) say('manifest.json', `entry.web: the item has no file ${web}`);
+      else if (typeof html === 'string') for (const m of html.matchAll(/<(?:script|link|img|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+        const to = m[1]!, line = html.slice(0, m.index).split('\n').length;
+        if (/^(?:data:|#)/.test(to)) continue;
+        if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(to)) { say(web, `it loads ${to}; a page loads only the item's own files`, line); continue; }
+        const at = inside(web, to);
+        if (at === null || !files.has(at)) say(web, `it loads ${to}, and the item has no such file`, line);
+      }
+    }
+  }
+  const asked = manifest.asks?.models?.tunnels ?? [], declared = contract?.tunnels.map((t) => t.name) ?? [];
+  for (const t of asked) if (!declared.includes(t)) say('contract.json', `tunnels: the manifest asks a model for ${t}, which is not declared here`);
+  for (const t of declared) if (asked.includes(t) && !files.has(`tunnels/${t}.md`)) say(`tunnels/${t}.md`, `there is none; it holds the words the tunnel ${t} is given`);
+
+  if (manifest.kind === 'structure') {
+    const s = files.get('structure.json');
+    if (typeof s !== 'string') say('structure.json', 'there is none; it is the structure the engine reads');
+    else { const r = readStructure(s, manifest); if (!r.valid) for (const i of r.issues) say('structure.json', `${i.path ? `${i.path}: ` : ''}${i.message}`); }
+  }
+  for (const path of files.keys()) if (SCRIPT.test(path)) script(path);
+  return { problems, manifest, ...(contract ? { contract } : {}) };
+}
+
+/** The version a change is saved as: the one written where it is later than the last, else the last with its patch raised. */
+export function nextVersion(last: string | undefined, written: string): string {
+  if (!last || !semver.valid(last)) return written;
+  return semver.valid(written) && semver.gt(written, last) ? written : semver.inc(last, 'patch')!;
+}
