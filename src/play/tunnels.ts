@@ -15,7 +15,7 @@
  * The run itself, the model port and the engine are the host's to give (`TunnelRunner`): this package depends on no agent,
  * so the agent's `tellTunnel`, `tunnelMemoryOf` and the engine's command shaping come in through the runner.
  */
-import type { TunnelDescription, TunnelTurn } from '../protocol.js';
+import type { TunnelAbout, TunnelDescription, TunnelTurn } from '../protocol.js';
 import type { HostHandlers } from '../host.js';
 
 /** A tunnel as a folder's contract declares it. */
@@ -133,6 +133,8 @@ export interface KeptMemory<Turn> { history: Turn[]; settings: unknown; shared?:
 export interface TunnelRun<Engine, Models, Turn> {
   name: string; description: string; prompt: string; grants: unknown[]; engine: Engine; reality: string; models: Models; job: string;
   history: Turn[]; signal: AbortSignal; settings: unknown; shared?: string; typed?: string;
+  /** The one thing of the world it speaks for in this line (1.19), where it speaks for many. */
+  about?: TunnelAbout;
 }
 
 /**
@@ -201,7 +203,7 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
     declared.catch(() => (declared = undefined));
     return declared;
   };
-  const send: NonNullable<HostHandlers['tunnelSend']> = async (tunnel, text, output, typed) => {
+  const send: NonNullable<HostHandlers['tunnelSend']> = async (tunnel, text, output, typed, about) => {
     const pack = await decls();
     let decl = pack.find((t) => t.name === tunnel);
     let runAs = tunnel;
@@ -250,6 +252,7 @@ export function tunnelHandler<Engine extends object, Models, Turn>(d: TunnelHost
         ...(kept ? { settings: kept.settings, ...(remembers && kept.shared ? { shared: kept.shared } : {}) } : { settings: null }),
         // The line the person typed, so the safety check reads it alone as their turn (ew-agent #98; #817 run 8 replay 3, B-23).
         ...(typed !== undefined ? { typed } : {}),
+        ...(about ? { about } : {}),
       }, text, (said, done, turn) => (turn ? output(said, done, turn) : output(said, done)));
       if (remembers && !kept) memory.set(tunnel, [...(memory.get(tunnel) ?? []), ...r.turns].slice(-TUNNEL_MEMORY));
     } catch (e) {

@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-28: 1.19, whom a line to a tunnel is for
+
+**Decision.** A page's message to a tunnel may carry `about`: the id, and the name as shown, of the one thing of the world the tunnel speaks for in it. The page host passes it to the tunnel's run. It is sent only to a host that speaks 1.19, since an older one refuses a message with a field it does not know.
+
+**Rationale.** Command-center #894: a person's own assistant can hold a seat of the world while they play. A pack's `character` speaks for every person in turn, so holding it is holding everyone; to be one of them, a line has to say whom it is for outside its words.
+
+**Alternatives.** Reading the person from the bracketed note in the line, which ties the host to one pack's wording; a tunnel for each person, which a pack cannot declare ahead of play.
+
 ## 2026-12-26: 1.18, the page host's host-neutral part as `@emergent-worlds/host/play`
 
 **Decision.** The part of the App's engine 2 page host that does not draw is moved here as the subpath `./play`, which the App and the MCP server both mount: the connection to a cloud session's engine (`connectCloudEngine`, `engine2Url`, `pageFolder`, the server's close and saves told as messages, `EngineConnectionFailed`), its return after a drop (`reconnecting`), the bridge to the page (`hostEngine2Page`), the tunnels (`tunnelHandler`, `typedLineCheck`, the Reality's own tunnels, the ledger), a tunnel's requests shaped before they are sent (`shapedEngine`, with the agent's `kindsOf` and `repairCommands` given by the host), the page's files (`pageManifest`, `pageContract`, `pageLayout` over a `FolderReader`), the clock (`ClockHold`, `stopOnOpen`) and, for a host with a bearer credential and no App, the platform's play calls (`planText` on `POST /v1/models/call`, `personTextCheck`, `resolveVersion`, `realityJobs`, `platformFolders`). This package depends on no agent, since the agent depends on it, so a tunnel's run comes in through a `TunnelRunner` the host gives (the agent's `tellTunnel`, `tunnelMemoryOf` and command shaping), generic over the host's engine, model port and turn; a typed line's refusal is the host's own error where it gives one (`refusal`), else `TypedLineRefused`. No message changes, so `HOST_CONTRACT` stays 1.17.0; the package is 1.18.0 for the new subpath (`test/play-1.18.test.ts`).
