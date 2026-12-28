@@ -63,6 +63,25 @@ describe('tunnels through the package', () => {
     expect(turn).toMatchObject({ model: 'm', units: 0.4 });
   });
 
+  it('a page says which one thing a tunnel speaks for (1.19), and an older host is not sent it', async () => {
+    const { send, runs } = harness();
+    const over = async (old: boolean) => {
+      const [hostSide, pageSide] = pairedTransports();
+      const heard: any[] = [];
+      hostSide.onMessage((m) => heard.push(m));
+      // An older host says an older contract in its hello.
+      const side = old ? { ...hostSide, send: (m: any) => hostSide.send(m?.folder?.contract ? { ...m, folder: { ...m.folder, contract: '1.17.0' } } : m) } : hostSide;
+      hostEngine2Page(side, { manifest, contract, reality: { name: 'Salt Harbor', version: '1' }, display, frame: { agent: { width: 0, height: 0 }, menu: { width: 0, height: 0 } }, handlers: { tunnelSend: send } });
+      const page = await connectHost(pageSide);
+      await page.tell('character', '[You speak for Mo.] Morning.', () => undefined, undefined, { id: '41', name: 'Mo' });
+      return heard.find((m) => m.type === 'tunnel.send');
+    };
+    expect(await over(false)).toMatchObject({ tunnel: 'character', about: { id: '41', name: 'Mo' } });
+    expect(runs[0]).toMatchObject({ name: 'character', about: { id: '41', name: 'Mo' } });
+    expect(await over(true)).not.toHaveProperty('about');
+    expect(runs[1]).not.toHaveProperty('about');
+  });
+
   it('keeps a tunnel’s memory where the Reality keeps none, and none for a tunnel that keeps no memory', async () => {
     const { send, runs } = harness();
     const out = () => undefined;

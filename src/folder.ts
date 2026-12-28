@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type TunnelAbout, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -43,7 +43,7 @@ export interface HostConnection {
    * Sends a message to a tunnel; `onOutput` streams its reply until `done`. `typed` is the literal line the person typed,
    * contained in `text`, which the host checks as their own words (1.10); a host before 1.10 is sent the message without it.
    */
-  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string): Promise<void>;
+  tell(tunnel: string, text: string, onOutput: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string, about?: TunnelAbout): Promise<void>;
   /**
    * The tunnels the page may talk to, each with its job, model and route (1.13). A host before 1.13 cannot say, so the
    * connection refuses there with why.
@@ -223,10 +223,10 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           if (version && !hostSpeaks(h, '1.11')) throw new Error('this App cannot start a copy from a save; update it to copy from one');
           return (await call({ type: 'copy.request', ...(name ? { name } : {}), ...(folder ? { folder } : {}), ...(version ? { version } : {}) })) as CopyRecord;
         },
-        tell: async (tunnel, text, onOutput, typed) => {
+        tell: async (tunnel, text, onOutput, typed, about) => {
           outputs.set(tunnel, onOutput);
           try {
-            await call({ type: 'tunnel.send', tunnel, text, ...(typed && hostSpeaks(h, '1.10') ? { typed } : {}) });
+            await call({ type: 'tunnel.send', tunnel, text, ...(typed && hostSpeaks(h, '1.10') ? { typed } : {}), ...(about && hostSpeaks(h, '1.19') ? { about } : {}) });
           } catch (e) {
             // Only this message's own listener goes: a newer message to the same tunnel may have set its own since, and
             // deleting that lost its reply (command-center #817 run 7, a line in Salt Harbor never answered).

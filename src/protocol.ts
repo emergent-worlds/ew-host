@@ -64,7 +64,15 @@ export const SAVE_NAME_MAX = 80;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.17.0';
+export const HOST_CONTRACT = '1.19.0';
+
+/**
+ * The one thing of the world a tunnel is asked to speak for in a message (1.19; command-center #894), where one tunnel
+ * speaks for many in turn, as a pack's `character` does for each person: its id in the Reality, and its name as shown. A
+ * host whose person let someone else answer for that one alone hands the message to them; any other host may ignore it.
+ */
+export const TunnelAbout = z.object({ id: z.string().min(1).max(120), name: z.string().min(1).max(200).optional() }).strict();
+export type TunnelAbout = z.infer<typeof TunnelAbout>;
 
 /** The longest status line the App shows wherever a Reality is named (S3 3.1a; the pack matrix's NP2), as the platform keeps it. */
 export const STATUS_LINE_MAX = 140;
@@ -191,8 +199,9 @@ export const FolderMessage = z.discriminatedUnion('type', [
   /**
    * A message to a tunnel. `typed` (1.10; command-center #797) is the literal line the person typed, contained in `text`,
    * which the host checks as the person's own words before any tunnel receives it; a page's own note carries none.
+   * `about` (1.19) names the one thing of the world the tunnel speaks for in it.
    */
-  z.object({ ...req, type: z.literal('tunnel.send'), tunnel: JobName, text: z.string().min(1).max(20_000), typed: z.string().min(1).max(20_000).optional() }).strict(),
+  z.object({ ...req, type: z.literal('tunnel.send'), tunnel: JobName, text: z.string().min(1).max(20_000), typed: z.string().min(1).max(20_000).optional(), about: TunnelAbout.optional() }).strict(),
   z
     .object({ ...req, type: z.literal('image.request'), job: JobName, prompt: z.string().min(1).max(4000), width: z.number().int().min(64).max(4096), height: z.number().int().min(64).max(4096) })
     .strict(),

@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type TunnelAbout, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -31,7 +31,7 @@ export interface HostHandlers {
    * the person typed, contained in `text`, for the host to check as the person's own words before the tunnel has it; it
    * is absent for a page's own note and from a page before 1.10.
    */
-  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string): Promise<void>;
+  tunnelSend?(tunnel: string, text: string, output: (text: string, done: boolean, turn?: TunnelTurn) => void, typed?: string, about?: TunnelAbout): Promise<void>;
   /**
    * The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L): the pack's,
    * and the Reality's own with the pack tunnel whose reach each runs with.
@@ -320,7 +320,7 @@ export class HostBridge {
         // The turn rides the last part only to a page that took 1.13's vocabulary; an older page would refuse the field.
         const turns = this.pageSpeaks('1.13');
         const output = (text: string, done: boolean, turn?: TunnelTurn) => this.send({ ew: PROTOCOL_VERSION, type: 'tunnel.output', tunnel: m.tunnel, text, done, ...(turn && done && turns ? { turn } : {}) });
-        await (m.typed === undefined ? h.tunnelSend(m.tunnel, m.text, output) : h.tunnelSend(m.tunnel, m.text, output, m.typed));
+        await (m.about ? h.tunnelSend(m.tunnel, m.text, output, m.typed, m.about) : m.typed === undefined ? h.tunnelSend(m.tunnel, m.text, output) : h.tunnelSend(m.tunnel, m.text, output, m.typed));
         return { sent: true };
       }
       case 'image.request': {
