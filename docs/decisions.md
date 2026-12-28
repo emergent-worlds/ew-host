@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-28: a module, a pack or a structure checked as it is written
+
+**Decision.** `item-check.ts` checks an item's manifest, contract or structure file, every file they name, and that each script reads as a module, and says the file and the line of what is wrong; it runs nothing. `item-start.ts` gives an item's first files, whole and working. A pack's page is given `host.js`, about thirty lines that speak contract 1.0, so that a page can be written by hand with no build step.
+
+**Rationale.** Command-center #575, gap A2: a person's assistant could change a Reality's own page and not make a module or a pack. An assistant writes files and cannot bundle, so what it writes has to run as it stands.
+
+**Alternatives.** The bundled page library (106 KB) copied into every pack, which no one could read or change; a build step on the platform, a machine to run and to guard for what a browser already does.
+
 ## 2026-12-28: a new Reality's first files, written in one place
 
 **Decision.** `start.ts` writes the manifest and the engine's start file of a new Reality from one of four choices: the standard set, nothing, a set someone names, or like a Reality that exists (its structures as they stand, its first-party templates, pack and modules, and none of its contents). A structure found only inside that Reality is carried whole as one of the new one's `local_structures`.
