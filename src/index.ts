@@ -4,6 +4,7 @@
  */
 export * from './manifest.js';
 export * from './structure.js';
+export * from './start.js';
 export * from './contract.js';
 export * from './engine.js';
 export * from './protocol.js';
