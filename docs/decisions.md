@@ -581,6 +581,8 @@ The native App supplies only a domain-separated SHA-256 namespace of the current
 
 **Decision.** A tunnel that acts on its own is woken by the session's server, or by the App for a Reality on the person's computer, and not by its page (command-center #575, gap B). `TurnRunner` (`./play`) reads the world's `ew:wake` rows; `tunnelHandler().turn` gives the turn; contract 1.20's hello says `folder.turns: "host"`, and a page that hears it keeps no timer of its own. The runner does not read `ew:cadence`, which stays the page's, so an older page and a newer host never both take one turn.
 
+A stopped clock wakes no one, but time let pass and then stopped still brings the turns that fell due in it (2026-12-29).
+
 **Alternatives.** The page's timers, which stop as the page closes and which only one pack has; a hidden page kept open in the cloud, which holds a browser's memory for each world.
 
 **Rationale.** A character lives while its world runs, whichever pack shows it or none does.

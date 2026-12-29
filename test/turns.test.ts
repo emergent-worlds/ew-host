@@ -37,6 +37,17 @@ describe('a tunnel woken by whatever runs the world', () => {
     w.tick(1); await w.pulse(); expect(w.told).toHaveLength(2);
     expect(w.sets.filter((s) => s.startsWith('10.last'))).toEqual(['10.last=1000', '10.last=1060']);
   });
+  it('for the time that passed before the clock was stopped again, once, and never for a clock that stands still', async () => {
+    const w = world([{ every: 60, seconds: 60 }], { paused: true });
+    await w.pulse(); await w.pulse(); expect(w.told).toHaveLength(0);
+    // An assistant lets an hour pass between two looks: the clock is stopped at both.
+    w.tick(70); await w.pulse(); expect(w.told).toHaveLength(1);
+    await w.pulse(90_000); await w.pulse(90_000); expect(w.told).toHaveLength(1);
+    // Two hours in quick succession: the second is taken once its rest in real time is over.
+    w.tick(60); await w.pulse(90_000); w.tick(60); await w.pulse(5000); expect(w.told).toHaveLength(2);
+    await w.pulse(60_000); expect(w.told).toHaveLength(3);
+    await w.pulse(90_000); expect(w.told).toHaveLength(3);
+  });
   it('at most so often in real time, however fast the world runs', async () => {
     const w = world([{ every: 1, seconds: 90 }]);
     await w.pulse(); w.tick(5000); await w.pulse(60_000); expect(w.told).toHaveLength(1);
