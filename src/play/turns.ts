@@ -86,6 +86,8 @@ export class TurnRunner {
   private readonly kept = new Map<string, Kept>();
   private readonly turns = new Set<Promise<void>>();
   private pulsing = false;
+  /** The world time up to which every tunnel has been considered. */
+  private seenTo: number | undefined;
   private rest: { until: number; why: string } | undefined;
   constructor(private readonly host: TurnHost) {}
 
@@ -104,8 +106,12 @@ export class TurnRunner {
       const wakes = (await readWakes(this.host.engine)).filter((w) => w.on);
       if (!wakes.length) return;
       const at = await this.time();
-      if (!at || at.paused) return;
-      for (const w of wakes) await this.consider(w, at);
+      if (!at) return;
+      // A stopped clock wakes no one, but time that was let pass and then stopped still brings the turns that fell due in it.
+      if (at.paused && (this.seenTo === undefined || this.seenTo === at.now)) { this.seenTo = at.now; return; }
+      let waiting = false;
+      for (const w of wakes) waiting = (await this.consider(w, at)) || waiting;
+      if (!waiting) this.seenTo = at.now;
     } finally { this.pulsing = false; }
   }
 
@@ -114,11 +120,13 @@ export class TurnRunner {
     return r ? { clock: Number(inner(r[a!.columns.indexOf('C')])), now: Number(inner(r[a!.columns.indexOf('N')])), paused: inner(r[a!.columns.indexOf('P')]) === true } : undefined;
   }
 
-  private async consider(w: Wake, at: { clock: number; now: number }): Promise<void> {
+  /** Gives a tunnel its turn where it is due; true where it has still to be looked at for this time. */
+  private async consider(w: Wake, at: { clock: number; now: number }): Promise<boolean> {
     const k = this.kept.get(w.tunnel) ?? { out: false, woken: -Infinity, until: 0, failed: 0 };
     this.kept.set(w.tunnel, k);
     const ms = this.host.clock();
-    if (k.out || ms < k.until || ms - k.woken < Math.max(LEAST_SECONDS, w.seconds) * 1000) return;
+    if (k.out || ms - k.woken < Math.max(LEAST_SECONDS, w.seconds) * 1000) return true;
+    if (ms < k.until) return false;
     let changed: { ask: string; came: string[]; went: string[] } | undefined, seen: string | undefined, rows: string[] | undefined;
     if (w.onChange) {
       const answer = await this.host.engine.query(w.onChange).catch(() => undefined);
@@ -132,11 +140,12 @@ export class TurnRunner {
       }
     }
     const due = w.every > 0 && (w.last < 0 || at.now - w.last >= w.every);
-    if (!changed && !due) return;
+    if (!changed && !due) return false;
     k.out = true; k.woken = ms;
     if (rows) { k.rows = rows; k.print = seen; }
     const turn = this.take(w, k, at, changed, seen).finally(() => { k.out = false; this.turns.delete(turn); });
     this.turns.add(turn);
+    return true;
   }
 
   private async take(w: Wake, k: Kept, at: { clock: number; now: number }, changed: Parameters<typeof wakeNote>[0]['changed'], seen: string | undefined): Promise<void> {
