@@ -158,6 +158,12 @@ describe('marks and review', () => {
     const r = markOf(Manifest.parse(base), ctx, FolderContract.parse({ fills: [{ giver: 'map', slot: 'map-view' }] }));
     expect(r.mark).toBe('may work');
   });
+  it('may work, and says which slots there are, when the slot it fills is written wrong', () => {
+    const contract = FolderContract.parse({ fills: [{ giver: 'narrative-protagonist', slot: 'pgae' }] });
+    expect(markOf(Manifest.parse(base), ctx, contract).mark).toBe('works');
+    const r = markOf(Manifest.parse(base), { ...ctx, gives: { 'narrative-protagonist': ['page', 'beside'] } }, contract);
+    expect(r).toMatchObject({ mark: 'may work', reasons: ['fills the slot pgae of narrative-protagonist, which gives no slot of that name, so nothing of it is shown: it gives page, beside'] });
+  });
   it('marks writing outside its own kinds, every kind, or the network for review', () => {
     const m = Manifest.parse({ ...base, asks: { grants: [{ action: 'write', kind: 'ironwrit:entry' }, { action: 'write', kind: 'ew:place' }, { action: 'despawn', kind: '*' }], network: ['example.org'] } });
     expect(reviewOf(m)).toEqual(['kestrel-ledger may write ew:place, outside its own kinds', 'kestrel-ledger may despawn every kind', 'kestrel-ledger reaches example.org']);

@@ -74,6 +74,10 @@ describe('what an item could be saved with, and then failed at', () => {
     expect(structure(field(3)).join(' ')).toContain('a default is written with its type');
     expect(structure(field({ t: 'int', v: 3 }))).toEqual([]);
     expect(structure(field({ t: 'nothing' }))).toEqual([]);
+    const bounded = (d: unknown) => ({ components: [{ id: 'tide:pool', description: 'A pool.', fields: [{ name: 'depth', type: 'float', description: 'How deep.', min: 1, max: 9, default: d }] }] });
+    expect(structure(bounded({ t: 'float', v: 0 })).join(' ')).toContain('the default of depth is 0, below its least value, 1');
+    expect(structure(bounded({ t: 'text', v: 'deep' })).join(' ')).toContain('a value of type text, and the field is of type float');
+    expect(structure(bounded({ t: 'float', v: 9 }))).toEqual([]);
   });
   it('a migration that takes a kind from another structure', () => {
     expect(structure({ migrations: [{ from: '<1.0.0', structure: 'tide:shore', rename_kinds: [['tide:rock', 'tide:pool']] }] })).toEqual([]);
