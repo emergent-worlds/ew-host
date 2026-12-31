@@ -53,6 +53,15 @@ describe('the check of an item as it is written', () => {
     f.set('starting.json', JSON.stringify({ things: [{ id: 'a', components: {} }] }));
     expect(said(f)).toEqual([]);
   });
+  it('reads what its maker says one should have: sentences, each with a question', () => {
+    const f = make('structure');
+    f.set('checks.json', JSON.stringify([{ says: 'Every bell hangs somewhere.', ask: 'rain:bell(B, name: N), !rain:hangs(B, _)' }]));
+    expect(said(f)).toEqual([]);
+    f.set('checks.json', '{}');
+    expect(said(f)[0]).toContain('it holds a list of { "says"');
+    f.set('checks.json', JSON.stringify([{ says: 'every bell hangs somewhere', ask: 'rain:bell(B)' }, { says: 'Every bell rings.' }]));
+    expect(said(f)).toEqual(['checks.json 0: says is a whole sentence, from a capital to its stop', 'checks.json 1: a check has says, a sentence, and ask, a question']);
+  });
   it('raises the version of a change that names none of its own', () => {
     expect([nextVersion('1.2.3', '1.2.3'), nextVersion('1.2.3', '2.0.0'), nextVersion('1.2.3', '1.0.0'), nextVersion(undefined, '0.1.0')]).toEqual(['1.2.4', '2.0.0', '1.2.4', '0.1.0']);
   });

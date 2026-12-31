@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-31: a structure may say what one should have
+
+**Decision.** A structure's folder may hold `checks.json`: a list of `{ "says", "ask" }`, each a whole sentence on what one should have and a question in the rule language whose every answer falls short of it (`readChecks`, `CHECKS_FILE`). `checkItem` reads its form; whether a question compiles is the engine's to say.
+
+**Rationale.** Command-center #575, step A2. The assistant held a check of its own for the company's structures, which no structure of anyone else could have. The founder, 2026-12-31: guidance on a structure belongs with the structure, since structures will change and other people will have better ones.
+
+**Alternatives.** Rules of the engine that raise an error, which run in every world at every moment and cannot say that a thing is only incomplete; reading the guide's text, which an assistant still does where there are no checks.
+
 ## 2026-12-31: what an item goes well with
 
 **Decision.** `manifest.json` may hold `goes_with`: other items its maker recommends beside it, each with a reason of one line. It asks for nothing and no resolution reads it. What an item cannot do without stays in `uses` and `structures`. A manifest without it reads as before, with no field added.
