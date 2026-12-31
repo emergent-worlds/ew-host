@@ -33,7 +33,8 @@ export const FieldDef = z
     name: z.string().regex(/^[a-z][a-z0-9_]*$/, 'a field name is lower case with underscores'),
     type: z.unknown().refine(isValueType, 'a field type is one the engine knows, such as int, text or { "list": "entity" }'),
     description: z.string().min(1, 'every field has a description'),
-    default: z.unknown().optional(),
+    // The engine takes a default as a tagged value alone, and refuses a structure that gives a plain one as it is loaded.
+    default: z.unknown().optional().refine((d) => d === undefined || (!!d && typeof d === 'object' && !Array.isArray(d) && typeof (d as { t?: unknown }).t === 'string'), 'a default is written with its type, such as { "t": "int", "v": 3 } or { "t": "nothing" }'),
     min: z.number().optional(),
     max: z.number().optional(),
   })
@@ -64,6 +65,8 @@ export const Requirement = z.object({ name: z.string().regex(/^[a-z][a-z0-9_-]*:
 export const Migration = z
   .object({
     from: Range,
+    /** The structure the kinds come from, where they move here from another. */
+    structure: z.string().regex(/^[a-z][a-z0-9_-]*:[a-z0-9_.-]+$/).optional(),
     rename_kinds: z.array(z.tuple([z.string(), z.string()])).default([]),
     rename_fields: z.array(z.tuple([z.string(), z.string(), z.string()])).default([]),
   })
