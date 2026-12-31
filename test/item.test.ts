@@ -55,7 +55,7 @@ describe('the check of an item as it is written', () => {
   });
   it('reads what its maker says one should have: sentences, each with a question', () => {
     const f = make('structure');
-    f.set('checks.json', JSON.stringify([{ says: 'Every bell hangs somewhere.', ask: 'rain:bell(B, name: N), !rain:hangs(B, _)' }]));
+    f.set('checks.json', JSON.stringify([{ says: 'Every bell hangs somewhere.', ask: 'rain:bell(B, name: N), not rain:hangs(B, _)' }]));
     expect(said(f)).toEqual([]);
     f.set('checks.json', '{}');
     expect(said(f)[0]).toContain('it holds a list of { "says"');
