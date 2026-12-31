@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-31: a Reality's own chances, and three faults said where they arise
+
+**Decision.** `startFiles` gives each new Reality a seed of its own (`newSeed`, 1,000 or more), unless its start names one. `markOf` names a slot that a module fills and its giver, whose slots were read (`MarkContext.gives`), does not give; `slotsNotGiven` says the same by itself. `readStructure` refuses a default of another type than its field, or outside its field's bounds. `EngineRelay.subscribe` answers once the first rows have come, and is refused with the engine's reason where the query cannot be answered.
+
+**Rationale.** Command-center #575. Every Reality had seed 1, so two made alike took the same course, and the first copy a preview runs has seed 1 too: it showed what was to come and passed for a chance. A module that filled a slot written wrong was loaded and never shown, and no check said so. A default out of bounds was refused only as the structure was loaded, as a saved Reality that could not be read. A page that watched a faulty query heard nothing.
+
+**Alternatives.** Refusing a module with a wrong slot, which would close a Reality that has one and otherwise plays; giving preview copies seeds by lot, which would make the same preview answer differently each time it is asked.
+
 ## 2026-12-31: what writing the docs found in an item's first files and its check
 
 **Decision.** An item begins at 1.0.0 (`STARTING_VERSION`). The `host.js` a new pack is given follows the clock where it asks for ticks, gives a refusal with its code, ends a subscription, and reads and writes files, the player's settings, a value's history and changes of display. The item check refuses a default the engine would refuse (one with no type), takes a migration that names another structure, and names a script written in the page, which the page's policy blocks.
