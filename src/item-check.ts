@@ -44,6 +44,37 @@ export function readStarting(text: string): { valid: true; rows: StartingRows } 
   return issues.length ? { valid: false, issues } : { valid: true, rows: { things: o!.things, links: o!.links ?? [] } as StartingRows };
 }
 
+/**
+ * What its maker says one should have, so that any assistant can look a world over by it: sentences, each with a question in
+ * the rule language whose every answer is a thing that falls short of it (command-center #575, step A2).
+ */
+export const CHECKS_FILE = 'checks.json';
+export interface StructureCheck {
+  /** What one should have, as a whole sentence a person can read. */
+  says: string;
+  /** A query in the rule language. Its first value is the thing that falls short; what follows is told beside it, its name first. */
+  ask: string;
+}
+const MOST_CHECKS = 60;
+
+/** Reads `checks.json`: a list of { "says", "ask" }. Whether each question compiles is the engine's to say. */
+export function readChecks(text: string): { valid: true; checks: StructureCheck[] } | { valid: false; issues: string[] } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch (e) { return { valid: false, issues: [`it is not JSON: ${(e as Error).message}`] }; }
+  if (!Array.isArray(raw)) return { valid: false, issues: ['it holds a list of { "says": "...", "ask": "..." }'] };
+  const issues = raw.length > MOST_CHECKS ? [`it holds ${raw.length} checks, and at most ${MOST_CHECKS} are read`] : [];
+  const seen = new Set<string>();
+  for (const [i, c] of (raw as unknown[]).entries()) {
+    const o = c as { says?: unknown; ask?: unknown } | null;
+    if (!o || typeof o !== 'object' || typeof o.says !== 'string' || !o.says.trim() || typeof o.ask !== 'string' || !o.ask.trim()) { issues.push(`${i}: a check has says, a sentence, and ask, a question`); continue; }
+    if (o.says.length > 400 || o.ask.length > 2000) issues.push(`${i}: says is at most 400 characters and ask at most 2,000`);
+    if (!/^[A-Z]/.test(o.says.trim()) || !/[.!?]$/.test(o.says.trim())) issues.push(`${i}: says is a whole sentence, from a capital to its stop`);
+    if (seen.has(o.says)) issues.push(`${i}: the same is said twice`);
+    seen.add(o.says);
+  }
+  return issues.length ? { valid: false, issues } : { valid: true, checks: (raw as StructureCheck[]).map(({ says, ask }) => ({ says, ask })) };
+}
+
 const SCRIPT = /\.m?js$/;
 const inside = (from: string, to: string): string | null => {
   const parts = from.split('/').slice(0, -1);
@@ -124,6 +155,8 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
     }
     const rows = files.get(STARTING_FILE);
     if (rows !== undefined) { const r = readStarting(rows ?? ''); if (!r.valid) for (const m of r.issues) say(STARTING_FILE, m); }
+    const checks = files.get(CHECKS_FILE);
+    if (checks !== undefined) { const r = readChecks(checks ?? ''); if (!r.valid) for (const m of r.issues) say(CHECKS_FILE, m); }
   }
   for (const path of files.keys()) if (SCRIPT.test(path)) script(path);
   return { problems, manifest, ...(contract ? { contract } : {}) };
