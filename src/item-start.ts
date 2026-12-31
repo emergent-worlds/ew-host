@@ -38,6 +38,8 @@ export const query = (q) => ask({ type: 'engine.query', query: q });
 export const request = (commands, settle = true) => ask({ type: 'engine.request', request: { commands, ...(settle ? { settle: true } : {}) } });
 /** Calls onRows({ columns, added, removed }) with the first rows and then with each change. Resolves to what ends it. */
 export const subscribe = async (q, onRows) => {
+  // Asked once first: a query that cannot be answered is refused with its reason, and a faulty subscription says nothing.
+  await query(q);
   const sub = 's' + next++; rows.set(sub, onRows);
   try { await ask({ type: 'engine.subscribe', sub, query: q }); } catch (e) { rows.delete(sub); throw e; }
   return () => { rows.delete(sub); send({ type: 'engine.unsubscribe', sub }); };
