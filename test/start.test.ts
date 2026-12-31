@@ -6,11 +6,17 @@ const parsed = (files: { path: string; text: string }[]) => Object.fromEntries(f
 
 describe('what a new Reality starts with', () => {
   it('the standard set is written as it always was', () => {
-    const files = startFiles('Kestrel Yards', 'ironwrit', STANDARD_START);
+    const files = startFiles('Kestrel Yards', 'ironwrit', { ...STANDARD_START, seed: 7 });
     const names = ['ew:metadata', 'ew:calendar', 'ew:place', 'ew:position', 'ew:route', 'ew:being', 'ew:state', 'ew:level', 'ew:connection', 'ew:event', 'ew:horizon', 'ew:lifecycle', 'ew:schedule', 'ew:template', 'ew:scale', 'ew:capacity', 'ew:population', 'ew:provenance'];
     const manifest = { name: 'kestrel-yards', kind: 'reality', version: '0.1.0', owner: '@ironwrit', engine: '^2', uses: { 'narrative-protagonist': '^2' }, structures: Object.fromEntries(names.map((s) => [s, '^1'])), asks: { grants: [{ action: 'read', kind: '*' }] } };
-    const start = { name: 'Kestrel Yards', item: 'kestrel-yards', version: '1', author: '@ironwrit', seed: 1, tick_length: 10, speed: 1, structures: names, setups: ['structures:templates/standard.json', 'structures:templates/populations.json'] };
+    const start = { name: 'Kestrel Yards', item: 'kestrel-yards', version: '1', author: '@ironwrit', seed: 7, tick_length: 10, speed: 1, structures: names, setups: ['structures:templates/standard.json', 'structures:templates/populations.json'] };
     expect(files).toEqual([{ path: 'manifest.json', text: `${JSON.stringify(manifest, null, 2)}\n` }, { path: 'reality.json', text: `${JSON.stringify(start, null, 2)}\n` }]);
+  });
+
+  it('each new one draws its chances for itself, never from the numbers a preview runs with', () => {
+    const seeds = Array.from({ length: 20 }, () => parsed(startFiles('Bare', '@me', NOTHING_START))['reality.json'].seed as number);
+    expect(new Set(seeds).size).toBe(20);
+    expect(seeds.every((n) => Number.isSafeInteger(n) && n >= 1_000)).toBe(true);
   });
 
   it('nothing is nothing: no structure, no template, no pack', () => {
@@ -42,7 +48,7 @@ describe('what a new Reality starts with', () => {
     const files = startFiles('Second', '@me', like), f = parsed(files);
     expect(f['manifest.json'].uses).toEqual({ 'narrative-protagonist': '^2', '@ana/bells': '^1.0.0' });
     expect(f['manifest.json'].structures).toEqual({ 'ew:metadata': '^1.2', '@ana/tide:pool': '^0.2.0', 'ew:news': '^1' });
-    expect(f['reality.json']).toMatchObject({ seed: 1, tick_length: 5, speed: 2, structures: ['ew:metadata', '@ana/tide:pool', 'ew:news'], setups: ['structures:templates/standard.json'], local_structures: ['structures/yard-crane.json'] });
+    expect(f['reality.json']).toMatchObject({ seed: expect.any(Number), tick_length: 5, speed: 2, structures: ['ew:metadata', '@ana/tide:pool', 'ew:news'], setups: ['structures:templates/standard.json'], local_structures: ['structures/yard-crane.json'] });
     expect(f['structures/yard-crane.json']).toMatchObject({ name: 'yard:crane', description: 'A crane.' });
     expect(files.map((x) => x.path).sort()).toEqual(['manifest.json', 'reality.json', 'structures/yard-crane.json']);
   });

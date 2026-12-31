@@ -38,7 +38,20 @@ export const FieldDef = z
     min: z.number().optional(),
     max: z.number().optional(),
   })
-  .passthrough();
+  .passthrough()
+  .superRefine((f, ctx) => { const fault = defaultFault(f); if (fault) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['default'], message: fault }); });
+
+/** What is wrong with a field's default beside its type or its bounds. A default out of bounds is refused as the structure is loaded, with words about a saved Reality (command-center #575). */
+export function defaultFault(f: { name?: string; type?: unknown; default?: unknown; min?: number; max?: number }): string | undefined {
+  const d = f.default as { t?: unknown; v?: unknown } | undefined;
+  if (!d || typeof d !== 'object' || typeof d.t !== 'string' || d.t === 'nothing') return undefined;
+  const type = typeof f.type === 'string' ? f.type.toLowerCase() : undefined;
+  if (type && type !== 'any' && d.t !== type && !(type === 'float' && d.t === 'int')) return `the default of ${f.name} is a value of type ${d.t}, and the field is of type ${type}`;
+  if (typeof d.v !== 'number') return undefined;
+  if (f.min !== undefined && d.v < f.min) return `the default of ${f.name} is ${d.v}, below its least value, ${f.min}`;
+  if (f.max !== undefined && d.v > f.max) return `the default of ${f.name} is ${d.v}, above its greatest value, ${f.max}`;
+  return undefined;
+}
 
 export const KindDef = z
   .object({

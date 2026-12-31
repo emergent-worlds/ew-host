@@ -41,6 +41,16 @@ export interface Start {
   uses: Record<string, string>;
   tickLength: number;
   speed: number;
+  /** What its chances are drawn from. A new one is made where none is given, so that no two Realities take the same course. */
+  seed?: number;
+}
+
+/**
+ * A seed for a new Reality. The low numbers are left to a preview's copies, whose first run would otherwise show what is
+ * to come and not what may (command-center #575).
+ */
+export function newSeed(): number {
+  return 1_000 + (globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! % 2_000_000_000);
 }
 
 const plain = { own: [], tickLength: 10, speed: 1 };
@@ -143,7 +153,7 @@ export function startFiles(name: string, handle: string, start: Start = STANDARD
       asks: { grants: [{ action: 'read', kind: '*' }] },
     }),
     file('reality.json', {
-      name, item, version: '1', author: owner, seed: 1, tick_length: start.tickLength, speed: start.speed,
+      name, item, version: '1', author: owner, seed: start.seed ?? newSeed(), tick_length: start.tickLength, speed: start.speed,
       structures: start.structures.map((s) => s.name),
       ...(own.length ? { local_structures: own.map((f) => f.path) } : {}),
       setups: start.setups,

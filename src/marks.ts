@@ -20,6 +20,8 @@ export interface MarkContext {
   structures: Record<string, string>;
   /** The packs and modules present, by reference and version. */
   items: Record<string, string>;
+  /** The slots each of them gives, where its contract was read. One left out is not judged. */
+  gives?: Record<string, string[]>;
 }
 
 export interface Marked {
@@ -51,6 +53,17 @@ export function reviewOf(m: Manifest, contract?: FolderContract, namespaces: str
   return out;
 }
 
+/**
+ * The slots a contract fills that their giver, present and read, does not give. Such a module is loaded and never shown:
+ * a slot's name written wrong was said by no check (command-center #575).
+ */
+export function slotsNotGiven(contract: FolderContract | undefined, gives: Record<string, string[]> | undefined): string[] {
+  return (contract?.fills ?? []).flatMap(({ giver, slot }) => {
+    const there = gives?.[giver] ?? gives?.[bare(giver)];
+    return !there || there.includes(slot) ? [] : [`fills the slot ${slot} of ${giver}, which gives no slot of that name, so nothing of it is shown: ${there.length ? `it gives ${there.join(', ')}` : 'it gives none'}`];
+  });
+}
+
 export function markOf(m: Manifest, ctx: MarkContext, contract?: FolderContract): Marked {
   const wont: string[] = [];
   const may: string[] = [];
@@ -71,6 +84,7 @@ export function markOf(m: Manifest, ctx: MarkContext, contract?: FolderContract)
     const giver = f.giver;
     if (ctx.items[giver] === undefined && ctx.items[bare(giver)] === undefined) may.push(`fills the slot ${f.slot} of ${giver}, which is not present`);
   }
+  may.push(...slotsNotGiven(contract, ctx.gives));
   if (m.engine === undefined && m.kind !== 'assets') may.push('names no engine range');
   const mark: Mark = wont.length ? "won't work" : may.length ? 'may work' : 'works';
   return { mark, reasons: [...wont, ...may], review: reviewOf(m, contract) };
