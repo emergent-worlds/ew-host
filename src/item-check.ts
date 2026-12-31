@@ -120,7 +120,7 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
       const r = readStructure(s, manifest);
       if (!r.valid) for (const i of r.issues) say('structure.json', `${i.path ? `${i.path}: ` : ''}${i.message}`);
       // Whoever puts the structure into a world follows what it relies on through the labels, without opening each structure.
-      else for (const need of r.structure.requires) if (!(need.name in manifest.structures)) say('manifest.json', `structures: it requires ${need.name} ${need.version}; name it here too, as { "${need.name}": "${need.version}" }`);
+      else for (const need of r.structure.requires) if (!(need.name in manifest.structures) && !(need.name in manifest.uses)) say('manifest.json', `structures: it requires ${need.name} ${need.version}; name it here too, as { "${need.name}": "${need.version}" }`);
     }
     const rows = files.get(STARTING_FILE);
     if (rows !== undefined) { const r = readStarting(rows ?? ''); if (!r.valid) for (const m of r.issues) say(STARTING_FILE, m); }
