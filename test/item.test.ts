@@ -39,6 +39,20 @@ describe('the check of an item as it is written', () => {
     expect(said(g)[0]).toContain('a module, a pack or a structure is made here');
     expect(said(new Map())).toEqual(['manifest.json there is none; every item has one']);
   });
+  it('asks that a structure\'s label names what it requires, and reads the rows it comes with', () => {
+    const f = make('structure'), put = (path: string, change: (o: Record<string, unknown>) => void) => { const o = JSON.parse(f.get(path)!) as Record<string, unknown>; change(o); f.set(path, JSON.stringify(o)); };
+    put('structure.json', (o) => { o.requires = [{ name: 'ew:place', version: '^2' }]; });
+    put('manifest.json', (o) => { delete o.structures; });
+    expect(said(f)).toEqual(['manifest.json structures: it requires ew:place ^2; name it here too, as { "ew:place": "^2" }']);
+    put('manifest.json', (o) => { o.structures = { 'ew:place': '^2' }; });
+    expect(said(f)).toEqual([]);
+    f.set('starting.json', JSON.stringify({ things: [{ id: 'a', components: { 'rain:bell': {} } }], links: [{ kind: 'rain:near', from: 'a', to: 'b' }] }));
+    expect(said(f)).toEqual(['starting.json links.0: there is no thing b in this file']);
+    f.set('starting.json', '[]');
+    expect(said(f)[0]).toContain('it holds { "things"');
+    f.set('starting.json', JSON.stringify({ things: [{ id: 'a', components: {} }] }));
+    expect(said(f)).toEqual([]);
+  });
   it('raises the version of a change that names none of its own', () => {
     expect([nextVersion('1.2.3', '1.2.3'), nextVersion('1.2.3', '2.0.0'), nextVersion('1.2.3', '1.0.0'), nextVersion(undefined, '0.1.0')]).toEqual(['1.2.4', '2.0.0', '1.2.4', '0.1.0']);
   });

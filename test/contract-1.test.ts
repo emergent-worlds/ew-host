@@ -59,6 +59,15 @@ describe('the manifest', () => {
     expect(Manifest.safeParse({ ...s, name: 'ledger' }).success).toBe(false);
   });
 
+  it('says what an item goes well with, each named once and never itself', () => {
+    const goes = [{ ref: 'ew:knowledge', why: 'who knows of it' }, { ref: '@ana/tide:pool' }];
+    expect(Manifest.parse({ ...base, goes_with: goes }).goes_with).toEqual([{ ref: 'ew:knowledge', why: 'who knows of it' }, { ref: '@ana/tide:pool', why: '' }]);
+    expect('goes_with' in Manifest.parse(base)).toBe(false);
+    expect(Manifest.safeParse({ ...base, goes_with: [goes[0], goes[0]] }).success).toBe(false);
+    expect(Manifest.safeParse({ ...base, goes_with: [{ ref: base.name }] }).success).toBe(false);
+    expect(Manifest.safeParse({ ...base, goes_with: [{ ref: 'ew:knowledge', range: '^1' }] }).success).toBe(false);
+  });
+
   it('lists other engines only on packs and modules, for information', () => {
     const globe3d = { name: 'Orbit', licence: 'MIT', site: 'https://example.org/orbit', does: 'draws a globe in 3D' };
     const m = Manifest.parse({ ...base, engines: [globe3d] });

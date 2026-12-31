@@ -54,10 +54,11 @@ export interface NewItem {
 export function itemFiles(o: NewItem): Map<string, string> {
   const manifest = { name: o.name, kind: o.kind, version: STARTING_VERSION, owner: o.owner.startsWith('@') ? o.owner : `@${o.owner}`, description: o.description, engine: '^2' };
   if (o.kind === 'structure') {
-    const local = o.name.split(':')[1] ?? 'thing';
+    const local = o.name.split(':')[1] ?? 'thing', title = local.replace(/[_-]/g, ' ');
     return new Map([
       ['manifest.json', json(manifest)],
       ['structure.json', json({ name: o.name, version: STARTING_VERSION, description: o.description || o.name, requires: [], components: [{ id: o.name, description: `A ${local.replace(/[_-]/g, ' ')}.`, fields: [] }], relationships: [], systems: [] })],
+      ['guide.md', `# ${title[0]!.toUpperCase()}${title.slice(1)}\n\n${o.description || 'What it is, in one sentence.'}\n\n## What makes it complete\n\n## How to build with it\n\n## What it belongs with\n\n## Fitting it to a world\n\n## When to use something else\n`],
     ]);
   }
   if (o.kind === 'module') return new Map([

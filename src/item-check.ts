@@ -18,6 +18,32 @@ export interface ItemProblem { path: string; line?: number; message: string }
 export interface ScriptRead { problem?: { line: number; message: string }; exportsDefault: boolean; imports?: readonly string[] }
 export interface ItemCheck { problems: ItemProblem[]; manifest?: Manifest; contract?: FolderContract }
 
+/** The text a structure, a pack or a module is explained by: shown on its page, searched, and read by an assistant. */
+export const GUIDE_FILE = 'guide.md';
+/** The rows a structure comes with, where it is incomplete without any: they go into a world once, as it is first added. */
+export const STARTING_FILE = 'starting.json';
+export interface StartingRows { things: { id: string; components: Record<string, unknown> }[]; links: { kind: string; from: string; to: string; fields?: Record<string, unknown> }[] }
+
+/** Reads `starting.json`: things under names of their own, and links between those things alone. */
+export function readStarting(text: string): { valid: true; rows: StartingRows } | { valid: false; issues: string[] } {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch (e) { return { valid: false, issues: [`it is not JSON: ${(e as Error).message}`] }; }
+  const o = raw as { things?: unknown; links?: unknown } | null, issues: string[] = [];
+  const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (!plain(raw) || !Array.isArray(o!.things) || (o!.links !== undefined && !Array.isArray(o!.links))) return { valid: false, issues: ['it holds { "things": [...], "links": [...] }'] };
+  const ids = new Set<string>();
+  for (const [i, t] of (o!.things as unknown[]).entries()) {
+    if (!plain(t) || typeof t.id !== 'string' || !t.id || !plain(t.components)) { issues.push(`things.${i}: a thing has an id and components`); continue; }
+    if (ids.has(t.id)) issues.push(`things.${i}: ${t.id} is there twice`);
+    ids.add(t.id);
+  }
+  for (const [i, l] of ((o!.links ?? []) as unknown[]).entries()) {
+    if (!plain(l) || typeof l.kind !== 'string' || typeof l.from !== 'string' || typeof l.to !== 'string') { issues.push(`links.${i}: a link has a kind, from and to`); continue; }
+    for (const end of [l.from, l.to]) if (!ids.has(end)) issues.push(`links.${i}: there is no thing ${end} in this file`);
+  }
+  return issues.length ? { valid: false, issues } : { valid: true, rows: { things: o!.things, links: o!.links ?? [] } as StartingRows };
+}
+
 const SCRIPT = /\.m?js$/;
 const inside = (from: string, to: string): string | null => {
   const parts = from.split('/').slice(0, -1);
@@ -90,7 +116,14 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
   if (manifest.kind === 'structure') {
     const s = files.get('structure.json');
     if (typeof s !== 'string') say('structure.json', 'there is none; it is the structure the engine reads');
-    else { const r = readStructure(s, manifest); if (!r.valid) for (const i of r.issues) say('structure.json', `${i.path ? `${i.path}: ` : ''}${i.message}`); }
+    else {
+      const r = readStructure(s, manifest);
+      if (!r.valid) for (const i of r.issues) say('structure.json', `${i.path ? `${i.path}: ` : ''}${i.message}`);
+      // Whoever puts the structure into a world follows what it relies on through the labels, without opening each structure.
+      else for (const need of r.structure.requires) if (!(need.name in manifest.structures)) say('manifest.json', `structures: it requires ${need.name} ${need.version}; name it here too, as { "${need.name}": "${need.version}" }`);
+    }
+    const rows = files.get(STARTING_FILE);
+    if (rows !== undefined) { const r = readStarting(rows ?? ''); if (!r.valid) for (const m of r.issues) say(STARTING_FILE, m); }
   }
   for (const path of files.keys()) if (SCRIPT.test(path)) script(path);
   return { problems, manifest, ...(contract ? { contract } : {}) };
