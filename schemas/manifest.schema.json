@@ -362,6 +362,36 @@
           },
           "maxItems": 20,
           "default": []
+        },
+        "goes_with": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "ref": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9._:-]{0,99}$"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^@[a-z0-9][a-z0-9_-]{0,38}\\/[a-z0-9][a-z0-9._:-]{0,99}$"
+                  }
+                ]
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 200,
+                "default": ""
+              }
+            },
+            "required": [
+              "ref"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 40
         }
       },
       "required": [

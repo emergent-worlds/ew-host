@@ -205,6 +205,10 @@ export type Asks = z.infer<typeof Asks>;
 
 /* ---------- The manifest ---------- */
 
+/** One item another goes well with, and why, in one line. */
+export const GoesWith = z.object({ ref: ItemRef, why: z.string().max(200).default('') }).strict();
+export type GoesWith = z.infer<typeof GoesWith>;
+
 /** `requires_structures: ["ew:frame ^1"]`, written by the first engine 2 modules, read as `structures`. */
 function normalize(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
@@ -245,6 +249,11 @@ export const Manifest = z.preprocess(
       entry: Entry.optional(),
       asks: Asks.optional(),
       tags: z.array(z.string().regex(/^[a-z0-9][a-z0-9 -]{0,39}$/)).max(20).default([]),
+      /**
+       * What it goes well with: other items its maker recommends beside it, each with a reason of one line. It asks for
+       * nothing: what an item cannot do without is in `uses` and `structures`.
+       */
+      goes_with: z.array(GoesWith).max(40).optional(),
     })
     .strict()
     .superRefine((m, ctx) => {
@@ -257,6 +266,9 @@ export const Manifest = z.preprocess(
         if (m.engines.length) issue(['engines'], 'a structure carries no other engine');
         if (!m.name.includes(':')) issue(['name'], 'a structure is named in its namespace, such as ew:place');
       }
+      const goes = (m.goes_with ?? []).map((g) => g.ref);
+      if (new Set(goes).size !== goes.length) issue(['goes_with'], 'an item is named once');
+      if (goes.includes(m.name) || goes.includes(`${m.owner}/${m.name}`)) issue(['goes_with'], 'an item does not go with itself');
       if (m.engines.length && m.kind !== 'pack' && m.kind !== 'module') issue(['engines'], 'only a pack or a module carries other engines (Section 3)');
       if (m.asks && m.kind === 'assets') issue(['asks'], 'a set of assets makes no asks');
     }),

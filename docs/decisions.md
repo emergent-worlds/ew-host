@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-31: what an item goes well with
+
+**Decision.** `manifest.json` may hold `goes_with`: other items its maker recommends beside it, each with a reason of one line. It asks for nothing and no resolution reads it. What an item cannot do without stays in `uses` and `structures`. A manifest without it reads as before, with no field added.
+
+**Rationale.** Command-center #575: an item's page is to say what it relies on and what it goes well with, each leading to that item, and the second is the uploader's to set. The first was in the label already.
+
+**Alternatives.** A field of the listing alone, which an assistant reading the folder would not see and a copy would lose; reading it out of the guide's text, which is a guess.
+
 ## 2026-12-28: a module, a pack or a structure checked as it is written
 
 **Decision.** `item-check.ts` checks an item's manifest, contract or structure file, every file they name, and that each script reads as a module, and says the file and the line of what is wrong; it runs nothing. `item-start.ts` gives an item's first files, whole and working. A pack's page is given `host.js`, about thirty lines that speak contract 1.0, so that a page can be written by hand with no build step.
