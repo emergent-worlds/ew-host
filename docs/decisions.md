@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2026-12-31: what writing the docs found in an item's first files and its check
+
+**Decision.** An item begins at 1.0.0 (`STARTING_VERSION`). The `host.js` a new pack is given follows the clock where it asks for ticks, gives a refusal with its code, ends a subscription, and reads and writes files, the player's settings, a value's history and changes of display. The item check refuses a default the engine would refuse (one with no type), takes a migration that names another structure, and names a script written in the page, which the page's policy blocks.
+
+**Rationale.** Command-center #575. An item keeps to the series of its version, so one begun at 0.1.0 could never have a second minor version. A page whose code only called `onTick` never heard a tick, since the live feed opens with the first subscription. A structure with a plain default was saved and then could not be loaded, and an inline script was saved and then never ran.
+
+**Alternatives.** Opening the live feed for every page, in the relay, which needs the session servers released and holds a socket for pages that never listen; letting an item leave its series, which would close every Reality that uses it.
+
 ## 2026-12-31: a structure may say what one should have
 
 **Decision.** A structure's folder may hold `checks.json`: a list of `{ "says", "ask" }`, each a whole sentence on what one should have and a question in the rule language whose every answer falls short of it (`readChecks`, `CHECKS_FILE`). `checkItem` reads its form; whether a question compiles is the engine's to say.

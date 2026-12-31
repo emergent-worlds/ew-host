@@ -33,8 +33,8 @@ describe('the check of an item as it is written', () => {
     expect(said(f)).toEqual(['contract.json tunnels: the manifest asks a model for ghost, which is not declared here', 'tunnels/dealer.md there is none; it holds the words the tunnel dealer is given']);
   });
   it('holds a structure to its manifest, and refuses what is not made here', () => {
-    const f = make('structure'); f.set('structure.json', f.get('structure.json')!.replace('0.1.0', '0.2.0'));
-    expect(said(f)[0]).toContain('the manifest is version 0.1.0, the structure 0.2.0');
+    const f = make('structure'); f.set('structure.json', f.get('structure.json')!.replace('1.0.0', '1.2.0'));
+    expect(said(f)[0]).toContain('the manifest is version 1.0.0, the structure 1.2.0');
     const g = make('module'); g.set('manifest.json', g.get('manifest.json')!.replace('"module"', '"reality"'));
     expect(said(g)[0]).toContain('a module, a pack or a structure is made here');
     expect(said(new Map())).toEqual(['manifest.json there is none; every item has one']);
@@ -64,5 +64,24 @@ describe('the check of an item as it is written', () => {
   });
   it('raises the version of a change that names none of its own', () => {
     expect([nextVersion('1.2.3', '1.2.3'), nextVersion('1.2.3', '2.0.0'), nextVersion('1.2.3', '1.0.0'), nextVersion(undefined, '0.1.0')]).toEqual(['1.2.4', '2.0.0', '1.2.4', '0.1.0']);
+  });
+});
+
+describe('what an item could be saved with, and then failed at', () => {
+  const structure = (o: object) => { const f = itemFiles({ kind: 'structure', name: 'tide:pool', owner: '@ana', description: 'Pools.' }); f.set('structure.json', JSON.stringify({ ...JSON.parse(f.get('structure.json')!), ...o })); return checkItem(f).problems.map((p) => p.message); };
+  it('a default the engine refuses, and one it takes', () => {
+    const field = (d: unknown) => ({ components: [{ id: 'tide:pool', description: 'A pool.', fields: [{ name: 'depth', type: 'int', description: 'How deep.', default: d }] }] });
+    expect(structure(field(3)).join(' ')).toContain('a default is written with its type');
+    expect(structure(field({ t: 'int', v: 3 }))).toEqual([]);
+    expect(structure(field({ t: 'nothing' }))).toEqual([]);
+  });
+  it('a migration that takes a kind from another structure', () => {
+    expect(structure({ migrations: [{ from: '<1.0.0', structure: 'tide:shore', rename_kinds: [['tide:rock', 'tide:pool']] }] })).toEqual([]);
+  });
+  it('a script written in the page', () => {
+    const f = itemFiles({ kind: 'pack', name: 'kiosk', owner: '@ana', description: 'A page.' });
+    expect(checkItem(f).problems).toEqual([]);
+    f.set('index.html', f.get('index.html')!.replace('</body>', '<script>alert(1)</script></body>'));
+    expect(checkItem(f).problems.map((p) => p.message).join(' ')).toContain('does not run');
   });
 });

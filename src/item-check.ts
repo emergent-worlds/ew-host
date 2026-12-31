@@ -131,7 +131,8 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
     else {
       const html = files.get(web);
       if (html === undefined) say('manifest.json', `entry.web: the item has no file ${web}`);
-      else if (typeof html === 'string') for (const m of html.matchAll(/<(?:script|link|img|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
+      else if (typeof html === 'string') for (const m of html.matchAll(/<script\b(?![^>]*\bsrc\s*=)([^>]*)>([\s\S]*?)<\/script>/gi)) if (m[2]!.trim() && !/\btype\s*=\s*["']?application\/(?:ld\+)?json/i.test(m[1]!)) say(web, 'it has a script written in the page, which does not run; put it in a file of the item and load that with src', html.slice(0, m.index).split('\n').length);
+      if (typeof html === 'string') for (const m of html.matchAll(/<(?:script|link|img|audio|source)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']/gi)) {
         const to = m[1]!, line = html.slice(0, m.index).split('\n').length;
         if (/^(?:data:|#)/.test(to)) continue;
         if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(to)) { say(web, `it loads ${to}; a page loads only the item's own files`, line); continue; }
