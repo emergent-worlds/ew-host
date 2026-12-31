@@ -245,15 +245,10 @@ export interface UndoResult {
  * A folder's way to the engine, held by the host. Each method is one of the engine messages of
  * the protocol (`protocol.ts`), answered under the folder's own requester.
  */
-/** How long a subscription waits for its first answer before it is taken as made: an engine under load answers late, and does answer. */
-const FIRST_ANSWER_MS = 10_000;
-
 export class EngineRelay implements EnginePort {
   private socket: WebSocketLike | null = null;
   private opening: Promise<WebSocketLike> | null = null;
   private readonly subs = new Map<string, { query: string; onRows: (r: Rows) => void }>();
-  /** Subscriptions whose first answer has not come: told that it came, or why the engine refused. */
-  private readonly firsts = new Map<string, (refused?: string) => void>();
   private tickListener: ((tick: number, now: number) => void) | null = null;
 
   constructor(private readonly ep: EngineEndpoint) {}
@@ -327,19 +322,11 @@ export class EngineRelay implements EnginePort {
     this.tickListener = listener;
   }
 
-  /**
-   * Subscribes to a query: the first rows at once, then what is added and removed after each tick. A query the engine
-   * cannot answer is refused with its reason; it was sent, gave nothing, and nobody was told (command-center #575).
-   */
+  /** Subscribes to a query: the first rows at once, then what is added and removed after each tick. */
   async subscribe(id: string, query: string, onRows: (r: Rows) => void): Promise<void> {
     this.subs.set(id, { query, onRows });
     const ws = await this.open();
-    await new Promise<void>((resolve, reject) => {
-      const done = () => { clearTimeout(late); this.firsts.delete(id); };
-      const late = setTimeout(() => { done(); resolve(); }, FIRST_ANSWER_MS);
-      this.firsts.set(id, (refused) => { done(); if (refused === undefined) return resolve(); this.unsubscribe(id); reject(new EngineRefusal(400, [refused])); });
-      ws.send(JSON.stringify({ subscribe: { id, query } }));
-    });
+    ws.send(JSON.stringify({ subscribe: { id, query } }));
   }
 
   unsubscribe(id: string): void {
@@ -373,15 +360,14 @@ export class EngineRelay implements EnginePort {
         this.opening = null;
       };
       ws.onmessage = (e) => {
-        let m: { type?: string; id?: string; message?: string; columns?: string[]; added?: Value[][]; removed?: Value[][]; tick?: number; now?: number };
+        let m: { type?: string; id?: string; columns?: string[]; added?: Value[][]; removed?: Value[][]; tick?: number; now?: number };
         try {
           m = JSON.parse(String(e.data));
         } catch {
           return;
         }
         if (m.type === 'tick' && this.tickListener) this.tickListener(m.tick ?? 0, m.now ?? 0);
-        if (m.type === 'rows' && m.id) { this.subs.get(m.id)?.onRows({ id: m.id, columns: m.columns ?? [], added: m.added ?? [], removed: m.removed ?? [] }); this.firsts.get(m.id)?.(); }
-        if (m.type === 'error' && m.id) this.firsts.get(m.id)?.(m.message ?? 'the engine could not answer this query');
+        if (m.type === 'rows' && m.id) this.subs.get(m.id)?.onRows({ id: m.id, columns: m.columns ?? [], added: m.added ?? [], removed: m.removed ?? [] });
       };
     });
     return this.opening;
