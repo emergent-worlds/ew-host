@@ -13,7 +13,7 @@
 import { z } from 'zod';
 import { Grant, JobName } from './manifest.js';
 import { EngineRequest, ForecastAsk, Value } from './engine.js';
-import { FolderPath } from './contract.js';
+import { FolderPath, SlotName, SlotVersion } from './contract.js';
 
 export const PROTOCOL_VERSION = 2 as const;
 const base = { ew: z.literal(PROTOCOL_VERSION) };
@@ -60,11 +60,30 @@ export type CopyRecord = z.infer<typeof CopyRecord>;
 export const SAVE_NAME_MAX = 80;
 
 /**
+ * A module of the Reality that fills one of the page's slots (1.21; command-center #575): what fits and what the person chose
+ * is the host's to find, for every pack, so a page mounts what it is told and reads no one's contract.
+ */
+export const Filler = z
+  .object({
+    slot: SlotName,
+    version: SlotVersion.optional(),
+    /** The module, by its reference and as a person reads it. */
+    item: z.string(),
+    label: z.string(),
+    description: z.string().default(''),
+    /** The address of its code, whose default export is mounted, and of its folder, for its own files. */
+    module: z.string(),
+    folder: z.string(),
+  })
+  .strict();
+export type Filler = z.infer<typeof Filler>;
+
+/**
  * The contract version a host of this package serves a folder on, reported in its hello as `folder.contract` (1.10;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.20.0';
+export const HOST_CONTRACT = '1.21.0';
 
 /**
  * The one thing of the world a tunnel is asked to speak for in a message (1.19; command-center #894), where one tunnel
@@ -180,7 +199,8 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('engine.query'), query: z.string().min(1).max(20_000) }).strict(),
   z.object({ ...req, type: z.literal('engine.entity'), entity: z.number().int().nonnegative() }).strict(),
   z.object({ ...req, type: z.literal('engine.describe') }).strict(),
-  z.object({ ...req, type: z.literal('engine.request'), request: EngineRequest }).strict(),
+  /** `as` (1.21) names a module that fills a slot of the page: the change is then made in its name and within its rights. */
+  z.object({ ...req, type: z.literal('engine.request'), request: EngineRequest, as: z.string().min(1).max(200).optional() }).strict(),
   z.object({ ...req, type: z.literal('engine.forecast'), forecast: ForecastAsk }).strict(),
   z.object({ ...req, type: z.literal('engine.history'), entity: z.number().int().nonnegative(), kind: z.string().min(1), field: z.string().min(1) }).strict(),
   z.object({ ...req, type: z.literal('engine.subscribe'), sub: z.string().min(1).max(100), query: z.string().min(1).max(20_000) }).strict(),
@@ -212,6 +232,10 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional(), text: z.string().min(1).max(4000).optional() }).strict(),
   /** The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L). */
   z.object({ ...req, type: z.literal('tunnel.describe') }).strict(),
+  /** The modules that fill the page's slots, each slot's in the person's order (1.21; command-center #575). */
+  z.object({ ...req, type: z.literal('modules.fillers') }).strict(),
+  /** What the person chose for one slot: these modules, in this order, and none of the others (1.21). */
+  z.object({ ...req, type: z.literal('modules.choose'), slot: SlotName, items: z.array(z.string().min(1).max(200)).max(50) }).strict(),
   /**
    * Undoes the page's own last change to the engine (1.14; command-center #817 run 8): what its last `engine.request` changed,
    * with what the named systems did in answer to it (a paint request is carried out by a structure's paint system), keeping
@@ -313,6 +337,12 @@ export const HostMessage = z.discriminatedUnion('type', [
    */
   z.object({ ...base, type: z.literal('agent.output'), text: z.string(), done: z.boolean(), decision: AgentDecision.optional() }).strict(),
   z.object({ ...base, type: z.literal('quit') }).strict(),
+  /**
+   * A part of an answer that is text, as it is written (1.21; command-center #575): a call that stands in the Reality
+   * (`ew:asking`) is being answered. The last has `done`; the answer itself is then in the Reality, where the page reads it.
+   * Sent only to a page that reported 1.21.
+   */
+  z.object({ ...base, type: z.literal('call.said'), asking: z.number().int().nonnegative(), part: z.string(), text: z.string(), done: z.boolean() }).strict(),
   /**
    * The page's preferences changed outside the page (1.12; command-center #688, stage K), as when the terminal agent moves a
    * panel for the person: the page takes `prefs` at once. Sent only to a page whose `ready` reported 1.12 or later.

@@ -20,7 +20,7 @@ export interface MarkContext {
   structures: Record<string, string>;
   /** The packs and modules present, by reference and version. */
   items: Record<string, string>;
-  /** The slots each of them gives, where its contract was read. One left out is not judged. */
+  /** The slots each of them gives, where its contract was read: by name, and one with a version by "name version" as well. One left out is not judged. */
   gives?: Record<string, string[]>;
 }
 
@@ -58,7 +58,11 @@ export function reviewOf(m: Manifest, contract?: FolderContract, namespaces: str
  * a slot's name written wrong was said by no check (command-center #575).
  */
 export function slotsNotGiven(contract: FolderContract | undefined, gives: Record<string, string[]> | undefined): string[] {
-  return (contract?.fills ?? []).flatMap(({ giver, slot }) => {
+  return (contract?.fills ?? []).flatMap(({ giver, slot, version }) => {
+    if (giver === undefined) {
+      const any = Object.values(gives ?? {});
+      return !any.length || any.some((g) => g.includes(`${slot} ${version}`)) ? [] : [`fills the slot ${slot} in its form ${version}, which nothing in this Reality gives, so nothing of it is shown`];
+    }
     const there = gives?.[giver] ?? gives?.[bare(giver)];
     return !there || there.includes(slot) ? [] : [`fills the slot ${slot} of ${giver}, which gives no slot of that name, so nothing of it is shown: ${there.length ? `it gives ${there.join(', ')}` : 'it gives none'}`];
   });
@@ -82,6 +86,7 @@ export function markOf(m: Manifest, ctx: MarkContext, contract?: FolderContract)
   for (const t of m.asks?.models?.tunnels ?? []) if (!declared.has(t)) wont.push(`names the tunnel ${t}, which its contract does not declare`);
   for (const f of contract?.fills ?? []) {
     const giver = f.giver;
+    if (giver === undefined) continue;
     if (ctx.items[giver] === undefined && ctx.items[bare(giver)] === undefined) may.push(`fills the slot ${f.slot} of ${giver}, which is not present`);
   }
   may.push(...slotsNotGiven(contract, ctx.gives));

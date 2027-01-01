@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type TunnelAbout, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type Filler, type TunnelAbout, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -16,7 +16,8 @@ export interface HostConnection {
   query(query: string): Promise<QueryResult>;
   entity(id: number): Promise<unknown>;
   describe(): Promise<unknown>;
-  request(request: EngineRequest): Promise<unknown>;
+  /** Changes the Reality. `as` (1.21) names a module that fills a slot, in whose name and rights the change is made. */
+  request(request: EngineRequest, as?: string): Promise<unknown>;
   forecast(ask: ForecastAsk): Promise<unknown>;
   history(entity: number, kind: string, field: string): Promise<unknown>;
   /**
@@ -49,6 +50,12 @@ export interface HostConnection {
    * connection refuses there with why.
    */
   describeTunnels(): Promise<TunnelDescription[]>;
+  /** The modules that fill the page's slots, each slot's in the person's order (1.21). None from a host before it. */
+  fillers(): Promise<Filler[]>;
+  /** Keeps what the person chose for a slot: these modules, in this order, and none of the others (1.21). */
+  chooseFillers(slot: string, items: string[]): Promise<void>;
+  /** Text of an answer to a call that stands in the Reality, as it is written (1.21), by its `ew:asking` and the part's name. */
+  onSaid(listener: (asking: number, part: string, text: string, done: boolean) => void): () => void;
   image(job: string, prompt: string, width: number, height: number): Promise<{ data: string; mime: string }>;
   /**
    * Opens an App surface. `text` (1.13) is what the terminal agent's input begins with; a host before 1.13 opens the terminal
@@ -102,7 +109,7 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
     const outputs = new Map<string, (text: string, done: boolean, turn?: TunnelTurn) => void>();
     // The terminal agent's reply to a line from play, as it streams (1.13): one line at a time.
     let agentOutput: ((text: string, done: boolean, decision?: AgentDecision) => void) | null = null;
-    const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>(), prefs: new Set<(p: Record<string, unknown>) => void>() };
+    const listeners = { tick: new Set<(t: number, n: number) => void>(), display: new Set<(d: Display) => void>(), frame: new Set<(f: FrameInsets) => void>(), quit: new Set<() => void>(), prefs: new Set<(p: Record<string, unknown>) => void>(), said: new Set<(asking: number, part: string, text: string, done: boolean) => void>() };
     let hello: Hello | null = null;
     const timer = setTimeout(() => reject(new Error('the host did not say hello')), timeoutMs);
 
@@ -160,6 +167,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         case 'frame':
           listeners.frame.forEach((l) => l(m.frame));
           return;
+        case 'call.said':
+          listeners.said.forEach((l) => l(m.asking, m.part, m.text, m.done));
+          return;
         case 'prefs.changed':
           listeners.prefs.forEach((l) => l(m.prefs));
           return;
@@ -189,9 +199,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
         entity: (entity) => call({ type: 'engine.entity', entity }),
         describe: () => call({ type: 'engine.describe' }),
         // A settling request (1.17) is sent only to a host that speaks it; an older one would refuse the whole message.
-        request: (request) => {
+        request: (request, as) => {
           if (request.settle && !hostSpeaks(h, '1.17')) return Promise.reject(new Error('this App cannot settle the Reality from here; let time run to see what comes of the request'));
-          return call({ type: 'engine.request', request });
+          return call({ type: 'engine.request', request, ...(as !== undefined && hostSpeaks(h, '1.21') ? { as } : {}) });
         },
         forecast: (forecast) => call({ type: 'engine.forecast', forecast }),
         history: (entity, kind, field) => call({ type: 'engine.history', entity, kind, field }),
@@ -238,6 +248,9 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot describe its tunnels; update it to see their models');
           return ((await call({ type: 'tunnel.describe' })) as { tunnels?: TunnelDescription[] } | undefined)?.tunnels ?? [];
         },
+        fillers: async () => (hostSpeaks(h, '1.21') ? ((await call({ type: 'modules.fillers' })) as { fillers?: Filler[] } | undefined)?.fillers ?? [] : []),
+        chooseFillers: async (slot, items) => void (await call({ type: 'modules.choose', slot, items })),
+        onSaid: (l) => (listeners.said.add(l), () => void listeners.said.delete(l)),
         image: (job, prompt, width, height) => call({ type: 'image.request', job, prompt, width, height }) as Promise<{ data: string; mime: string }>,
         open: async (surface, item, text) => void (await call({ type: 'app.open', surface, ...(item ? { item } : {}), ...(text && surface === 'agent' && hostSpeaks(h, '1.13') ? { text } : {}) })),
         agent: async (text, mode, onOutput) => {

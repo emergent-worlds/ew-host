@@ -8,6 +8,7 @@ export * from './start.js';
 export * from './item-check.js';
 export * from './item-start.js';
 export * from './contract.js';
+export * from './content.js';
 export * from './engine.js';
 export * from './protocol.js';
 export { HostBridge } from './host.js';

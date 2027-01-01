@@ -5,6 +5,7 @@
  * listing (`listing-check.ts`) is another and stays as it was.
  */
 import semver from 'semver';
+import { CONTENT_FILE, readContent } from './content.js';
 import { readContract, type FolderContract } from './contract.js';
 import { readManifest, type Manifest } from './manifest.js';
 import { readStructure } from './structure.js';
@@ -98,7 +99,11 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
     const c = readContract(contractText);
     if (c.valid) contract = c.contract;
     else for (const i of c.issues) say('contract.json', `${i.path ? `${i.path}: ` : ''}${i.message}`);
-  } else if (manifest.kind === 'module') say('contract.json', 'there is none; a module says there which slot it fills and which file is its code');
+  }
+  // A module is finished content, or code, or both (command-center #575): a town needs no script, and a chart brings no thing.
+  const content = manifest.kind === 'module' ? readContent(files) : null;
+  if (content && !content.valid) for (const i of content.issues) say(i.path, i.message);
+  if (manifest.kind === 'module' && !content && typeof contractText !== 'string') say('contract.json', `there is none, and no ${CONTENT_FILE} either; a module brings content, or says in its contract which slot it fills and which file is its code`);
 
   const scripts = new Map<string, ScriptRead>();
   const script = (path: string) => {
@@ -117,9 +122,9 @@ export function checkItem(files: ReadonlyMap<string, string | null>, readScript?
     return r;
   };
 
-  if (manifest.kind === 'module' && contract) {
+  if (manifest.kind === 'module' && contract && (!content || contract.module || contract.fills.length || contract.gives.length)) {
     if (!contract.module) say('contract.json', 'module: name the file that is the module\'s code, such as module.js');
-    if (!contract.fills.length && !contract.gives.length) say('contract.json', 'fills: name at least one slot, as { "giver": "narrative-protagonist", "slot": "page" }');
+    if (!contract.fills.length && !contract.gives.length) say('contract.json', 'fills: name at least one slot, as { "slot": "map", "version": 1 }');
   }
   if (contract?.module) {
     if (!files.has(contract.module)) say('contract.json', `module: the item has no file ${contract.module}`);

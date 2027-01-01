@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type TunnelAbout, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type TunnelAbout, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type Filler, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -37,6 +37,12 @@ export interface HostHandlers {
    * and the Reality's own with the pack tunnel whose reach each runs with.
    */
   tunnelDescribe?(): Promise<TunnelDescription[]>;
+  /** The modules of the Reality that fill the page's slots, each slot's in the order the person chose (1.21; command-center #575). */
+  fillers?(): Promise<Filler[]>;
+  /** What the person chose for a slot: these, in this order, and none of the others. */
+  chooseFillers?(slot: string, items: string[]): Promise<void>;
+  /** The engine in the name of a module that fills a slot, held to what that module may do; nothing where it is not in use. */
+  engineOf?(item: string): Promise<{ request(request: Of<'engine.request'>['request']): Promise<unknown> } | undefined>;
   /**
    * A line from play to the terminal agent, in the same chat as the terminal (1.13; command-center #688, stage N): `output`
    * streams its reply, and the handler answers with the whole reply and any decision it asks.
@@ -137,6 +143,13 @@ export class HostBridge {
   prefsChanged(prefs: Record<string, unknown>): boolean {
     if (!this.pageSpeaks('1.12')) return false;
     this.send({ ew: PROTOCOL_VERSION, type: 'prefs.changed', prefs });
+    return true;
+  }
+
+  /** Gives the page a part of an answer as it is written (1.21): a call that stands in the Reality is being answered. */
+  callSaid(asking: number, part: string, text: string, done: boolean): boolean {
+    if (!this.pageSpeaks('1.21')) return false;
+    this.send({ ew: PROTOCOL_VERSION, type: 'call.said', asking, part, text, done });
     return true;
   }
 
@@ -257,6 +270,11 @@ export class HostBridge {
         return { subscribed: m.sub };
       case 'engine.request':
         if (!this.granted('change')) throw refuse('not_asked', 'the manifest asks for no grant to change the engine');
+        if (m.as !== undefined) {
+          const own = await h.engineOf?.(m.as);
+          if (!own) throw refuse('not_asked', `${m.as} is no module of this Reality that changes it`);
+          return own.request(m.request);
+        }
         return engine().request(m.request);
       case 'engine.undo': {
         if (!this.granted('change')) throw refuse('not_asked', 'the manifest asks for no grant to change the engine');
@@ -296,6 +314,13 @@ export class HostBridge {
         const talkable = this.talkable();
         return { tunnels: (await h.tunnelDescribe()).filter((t) => talkable.includes(t.name)) };
       }
+      case 'modules.fillers':
+        if (!h.fillers) return missing('a way to find its modules');
+        return { fillers: await h.fillers() };
+      case 'modules.choose':
+        if (!h.chooseFillers) return missing('a way to choose among its modules');
+        await h.chooseFillers(m.slot, m.items);
+        return { chosen: true };
       case 'agent.send': {
         if ((asks?.agent ?? 'none') === 'none') throw refuse('not_asked', 'the manifest asks for no terminal agent');
         if (!h.agentSend) return missing('the terminal agent');
