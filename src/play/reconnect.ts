@@ -117,6 +117,11 @@ export function reconnecting(first: SocketEngine, reopen: (() => Promise<SocketE
       if (!e.write) throw new Error('this connection does not write the Reality’s files');
       return e.write(path, data);
     }),
+    // What the Reality uses, changed in its label while it runs (host contract 1.31's socket; command-center #575).
+    label: (text) => via((e) => {
+      if (!e.label) throw new Error('this connection does not change what the Reality uses');
+      return e.label(text);
+    }),
     // A file removed from the running Reality, for the undo of the agent's change to its files (host contract 1.7; #731).
     remove: (path) => via((e) => {
       if (!e.remove) throw new Error('this connection does not remove the Reality’s files');

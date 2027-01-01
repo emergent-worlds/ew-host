@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.31, a module goes into a Reality that is open
+
+**Decision.** Nothing a page is sent changes, so the contract stays 1.22. The engine socket has a call `label`, by which the host writes the running Reality's label; whoever answers holds it to `labelChange`, which lets through what the Reality uses and nothing else. A raw call may name a `module`, in whose rights it is made, apart from `as`, which names a tunnel. `play/fillers.ts` finds which modules fill the places of a page (`fillersOf`), for any pack and in the order that a person chose, and which hosts the page and its modules ask to reach (`pageNetwork`). A page that keeps files may read the label and no longer write it.
+
+**Rationale.** Command-center #575. A module of content is put in while the Reality runs, and has to be named among what it uses, so that it is credited and there when it is opened again. Each host would else have found the fillers in a way of its own.
+
+**Alternatives.** Letting `write` write the label: a pack may keep files under any prefix, and its page would then have changed what the Reality uses. Changing the label with the platform once the Reality is closed: what was put in would stand there with no name until then. Naming a module by `as`: a tunnel and a module may have one name, and not the same rights.
+
 ## 2027-01-01: 1.25, a call by which something is built
 
 **Decision.** A call that carries `ew:builds` is put with `builds`, and whoever answers it has to have the engine's own means: an assistant that holds its seat, or an agent with tools. Where there is neither, it is refused with `cannot`, and the wish that it was about stays.

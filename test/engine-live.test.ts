@@ -175,6 +175,19 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
     stopPage();
   });
 
+  it('takes a change of what the Reality uses for the host\'s connection only, and a call in a module\'s own name (1.31)', async () => {
+    const [appSide, serverSide] = pairedTransports(), got: unknown[] = [];
+    const stop = serveEngine(serverSide, relay, { label: async (text) => void got.push(JSON.parse(text)), raw: async (c) => { got.push(c.module ?? c.as ?? null); return { status: 200, body: '{}' }; } });
+    const host = socketEngine(appSide);
+    await host.label!('{"uses":{}}');
+    await host.raw({ method: 'POST', path: '/api/query', body: '{}', module: 'icons' });
+    expect(got).toEqual([{ uses: {} }, 'icons']);
+    stop();
+    const [pageApp, pageServer] = pairedTransports(), stopPage = serveEngine(pageServer, relay);
+    await expect(socketEngine(pageApp).label!('{"uses":{}}')).rejects.toThrow('does not change what the Reality uses');
+    stopPage();
+  });
+
   it('lists the requester without its token, and revokes it at once', async () => {
     const listed = (await admin.list()).find((r) => r.id === id);
     expect(listed?.name).toBe('harbour-ledger');
