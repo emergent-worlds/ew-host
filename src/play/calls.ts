@@ -64,7 +64,8 @@ export interface CallHost {
 export const REFUSALS = ['compute_used_up', 'blocked', 'turns_limit', 'unavailable', 'cannot'] as const;
 
 type Cell = unknown;
-const inner = (x: unknown): unknown => { const v = x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x; return Array.isArray(v) ? v.map(inner) : v; };
+/** A value without its type. The engine writes none as `{ t: 'nothing' }`. */
+const inner = (x: unknown): unknown => { if (x && typeof x === 'object' && (x as { t?: unknown }).t === 'nothing') return null; const v = x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x; return Array.isArray(v) ? v.map(inner) : v; };
 const kindOfValue = (x: unknown): string => (x && typeof x === 'object' && 't' in x ? String((x as { t: unknown }).t) : '');
 const num = (x: unknown, d = 0) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : d);
 const str = (x: unknown) => (typeof x === 'string' ? x : '');
@@ -182,8 +183,9 @@ export function repliesOf(o: Record<string, unknown>, parts: readonly Part[], fi
   return out;
 }
 
-/** How the parts of an answer are asked for. */
-function shapeOf(parts: readonly Part[], candidates: ReadonlyMap<number, string[]>): string {
+/** How the parts of an answer are asked for. One that is to name something, where there is nothing now that could be named, is not asked for unless it has to be. */
+function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>): string {
+  const parts = all.filter((p) => p.needed || candidates.get(p.id)?.length !== 0);
   const what = (p: Part) => {
     const c = candidates.get(p.id);
     const form = p.form === 'number' ? `a number${p.low !== null && p.high !== null ? ` from ${p.low} to ${p.high}` : p.low !== null ? `, at least ${p.low}` : p.high !== null ? `, at most ${p.high}` : ''}`
