@@ -422,7 +422,8 @@ export class CallRunner {
     const known = await this.names([...sets.flatMap((x) => x.answers), ...[...among.values()].flat()], [subject, ...(seat !== undefined ? [seat] : []), ...(played ?? [])]);
     // Whoever's eyes it is told through may not know who somebody is, or be taken in by a disguise: that one goes by another name here.
     const eyes = (await this.ask(`ew:through_eyes(entity(${a}), X)`)).rows.map((x) => num(x.X))[0] ?? (r.briefing ? seat ?? subject : undefined);
-    if (eyes !== undefined) for (const k of (await this.ask(`ew:knows_as(entity(${eyes}), Y, name: N)`)).rows) if (str(k.N)) known.set(num(k.Y), str(k.N));
+    // First what they call somebody whom they know, then whom they take somebody for now.
+    if (eyes !== undefined) for (const rows of await Promise.all([this.ask(`ew:has_name_for(entity(${eyes}), Y, apart: N)`), this.ask(`ew:knows_as(entity(${eyes}), Y, name: N)`)])) for (const k of rows.rows) if (str(k.N)) known.set(num(k.Y), str(k.N));
     const of = making.rows[0], makes: Makes | undefined = of && { form: of.F === 'sound' || of.F === 'voice' ? of.F : 'image', style: str(of.S), wide: num(of.W), high: num(of.H) };
     // A number beside a name would be drawn or spoken.
     const plainly = makes ? 'name' : '';

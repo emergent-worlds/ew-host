@@ -16,6 +16,7 @@ function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: n
     if (q === 'ew:asking(entity(200), state: S)') return { columns: ['S'], rows: [[T(state.now)]] };
     if (q === 'ew:asking(entity(200), ended: E)') return { columns: ['E'], rows: [[I(o.over ? 9 : -1)]] };
     if (q === 'ew:through_eyes(entity(200), X)') return { columns: ['X'], rows: o.eyes ? [[E(1)]] : [] };
+    if (q === 'ew:has_name_for(entity(1), Y, apart: N)') return { columns: ['Y', 'N'], rows: [[E(2), T('Uncle Ivo')], [E(3), T('the old wolf')]] };
     if (q === 'ew:knows_as(entity(1), Y, name: N)') return { columns: ['Y', 'N'], rows: [[E(2), T('A man in a wet coat')]] };
     if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(o.whole ? 100 : 1)]] };
     if (q === 'ew:builds(C), C == entity(100)') return { columns: ['C'], rows: o.builds ? [[E(100)]] : [] };
@@ -119,7 +120,7 @@ describe('the calls of a Reality', () => {
     let system = ''; const answer = async (a: ModelAsk) => { system = a.system; return { text: '{"says": "No."}', model: 'm' }; };
     await host(reality({ whole: true }), answer).settled(); expect(system).not.toContain('It is about');
     await host(reality({ eyes: true }), answer).settled();
-    expect(system).toContain('- A man in a wet coat (#2), last seen'); expect(system).toContain('the number of one of these: A man in a wet coat (#2); a wolf (#3)'); expect(system).not.toContain('Ivo');
+    expect(system).toContain('- A man in a wet coat (#2), last seen'); expect(system).toContain('the number of one of these: A man in a wet coat (#2); the old wolf (#3)'); expect(system).not.toContain('Ivo');
   });
   it('makes nothing of an answer to what is over by then', async () => {
     const r = reality({ over: true }); await host(r, async () => { r.state.now = 'failed'; return { text: '{"says": "Late."}', model: 'm', units: 2 }; }).settled();
