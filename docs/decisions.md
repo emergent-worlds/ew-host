@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: An answer is read as a model writes it, whole or not at all
+
+**Decision.** `readObject` reads what is nearly JSON: a word without quotes, `nothing` as null, a quote within a text, a comma too many. It takes the first object that holds a part of the call, and never one that stands inside of another that could not be read. What breaks off is unread, and the call asks again by its own rules (command-center #575).
+
+**Alternatives.** Strict JSON with the next inner object as a way out, which took one deed of a line for the whole line and counted the line as read; a provider's own form for structured answers, which not every provider has.
+
+**Rationale.** The quick models write a bare `nothing` where a part may hold nothing. Two of 26 lines in five played scenes were lost by it without a word.
+
 ## 2027-01-01: 1.25, a call by which something is built
 
 **Decision.** A call that carries `ew:builds` is put with `builds`, and whoever answers it has to have the engine's own means: an assistant that holds its seat, or an agent with tools. Where there is neither, it is refused with `cannot`, and the wish that it was about stays.
