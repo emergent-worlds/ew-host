@@ -31,6 +31,8 @@ export interface ModelAsk {
   words?: string;
   /** Time stands still until it is answered. */
   waits: boolean;
+  /** Whom the call is about, where that is not the Reality as a whole. Somebody may hold the call for that one alone. */
+  about?: { id: number; name: string };
   /** The seat that is to answer, where the call has one. */
   seat?: { id: number; name: string };
   asking: number;
@@ -276,7 +278,7 @@ export class CallRunner {
       for (let looked = 0; ; looked++) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
-          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.seat ? { seat: q.seat } : {}),
+          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}),
           ...(first && this.host.said ? { onText: (t) => { const s = textSoFar(t, first); if (s && !signal.aborted) this.host.said!(r.asking, first, s.text, false); } } : {}),
         };
         const says = await this.host.answer(ask);
@@ -349,7 +351,7 @@ export class CallRunner {
   }
 
   /** Everything that is put before whoever answers. */
-  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; seat?: { id: number; name: string }; find(part: Part, said: unknown): number | undefined }> {
+  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; find(part: Part, said: unknown): number | undefined }> {
     const a = r.asking, c = r.call;
     const [about, seats, causes, showsRows, partRows, lacking, clock, titled, before] = await Promise.all([
       this.ask(`ew:asks_about(A, X), A == entity(${a})`), this.ask(`ew:asks_seat(A, P), A == entity(${a})`), this.ask(`ew:asked_because(A, E), A == entity(${a})`),
@@ -423,7 +425,7 @@ export class CallRunner {
     const byName = new Map<string, number>();
     for (const [e, n] of known) { const w = n.toLowerCase(); if (!byName.has(w)) byName.set(w, e); }
     return {
-      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
+      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
       find: (p, said) => {
         const t = typeof said === 'object' && said !== null ? str((said as { name?: unknown }).name) || String((said as { id?: unknown }).id ?? '') : String(said).trim();
         const n = /^#?(\d+)$/.exec(t) ?? /#(\d+)/.exec(t), e = n ? Number(n[1]) : byName.get(t.toLowerCase());
