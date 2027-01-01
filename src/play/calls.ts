@@ -162,6 +162,9 @@ export function textSoFar(json: string, part: string): { text: string; done: boo
   return { text: out, done: false };
 }
 
+/** A text as the Reality keeps it: a thing goes by its name there, without the number that it was shown with. */
+export const plainNames = (text: string, names: ReadonlyMap<number, string>): string => text.replace(/\s*\(#\d+\)/g, '').replace(/#(\d+)\b/g, (m, n: string) => names.get(Number(n)) ?? m);
+
 const value = (t: string, v: unknown) => ({ t, v });
 interface Reply { part: string; item: number; field: string; text?: string; number?: number; yes?: boolean; names?: number }
 
@@ -293,13 +296,15 @@ export class CallRunner {
       const q = await this.question(r);
       let units = 0, model = '', object: Record<string, unknown> | null = null;
       const messages: ModelAsk['messages'] = [{ role: 'user', content: r.words || 'Answer now.' }];
+      // What is written so far, without the number of somebody that is only half written.
+      const plain = (s: string) => plainNames(s, q.known);
       const first = q.makes || q.builds ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
       // The questions it may still put before it answers, counted one by one.
       for (let left = r.looks; ; ) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
           ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}), ...(q.makes ? { makes: q.makes } : {}), ...(q.builds ? { builds: true } : {}),
-          ...(first && this.host.said ? { onText: (t) => { const s = textSoFar(t, first); if (s && !signal.aborted) this.host.said!(r.asking, first, s.text, false); } } : {}),
+          ...(first && this.host.said ? { onText: (t) => { const s = textSoFar(t, first); if (s && !signal.aborted) this.host.said!(r.asking, first, plain(s.text.replace(/\s*\(?#?\d*$/, (m) => (/[(#]/.test(m) ? '' : m))), false); } } : {}),
         };
         const says = await this.host.answer(ask);
         units += says.units ?? 0; model = says.model || model;
@@ -315,13 +320,15 @@ export class CallRunner {
       if (!object) { await this.write([set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', 'The answer could not be read.')), set(r.asking, 'state', value('text', 'unanswered'))]); return; }
       // An asking files once, however often it is asked again.
       const filed = r.mayFile.length && !r.filed && object.file ? await this.file(object.file, r.mayFile) : undefined;
-      const replies = repliesOf(object, q.parts, q.find);
+      const replies = repliesOf(object, q.parts, q.find).map((x) => (x.text !== undefined && q.parts.find((p) => p.name === x.part && p.field === x.field)?.form === 'text' && !q.makes ? { ...x, text: plain(x.text) } : x));
+      // A list that was given with nothing in it takes the place of one that was given before.
+      const empty = q.parts.filter((p, i, all) => p.field !== '' && Array.isArray(object![p.name]) && !(object![p.name] as unknown[]).length && all.findIndex((x) => x.name === p.name) === i);
       const commands: unknown[] = replies.map((x) => ({ op: 'spawn', then: [
         { op: 'insert', entity: 0, kind: 'ew:reply', fields: [['part', value('text', x.part)], ['item', value('int', x.item)], ['field', value('text', x.field)], ...(x.text !== undefined ? [['text', value('text', x.text)]] : []), ...(x.number !== undefined ? [['number', value('float', x.number)]] : []), ...(x.yes !== undefined ? [['yes', value('bool', x.yes)]] : [])] },
         { op: 'relate', kind: 'ew:reply_to', from: 0, to: r.asking, fields: [] },
         ...(x.names !== undefined ? [{ op: 'relate', kind: 'ew:reply_names', from: 0, to: x.names, fields: [] }] : []),
       ] }));
-      await this.write([...commands, set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', filed?.why ?? '')), ...(filed?.put ? [set(r.asking, 'filed', value('bool', true))] : []), set(r.asking, 'state', value('text', 'given'))]);
+      await this.write([...commands, ...empty.map((p) => ({ op: 'relate', kind: 'ew:gave_none', from: r.asking, to: p.id, fields: [] })), set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', filed?.why ?? '')), ...(filed?.put ? [set(r.asking, 'filed', value('bool', true))] : []), set(r.asking, 'state', value('text', 'given'))]);
       if (first && this.host.said) { const t = replies.find((x) => x.part === first)?.text; if (t) this.host.said(r.asking, first, t, true); }
       k.failed = 0;
     } catch (e) {
@@ -386,7 +393,7 @@ export class CallRunner {
   }
 
   /** Everything that is put before whoever answers. */
-  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; makes?: Makes; builds?: boolean; find(part: Part, said: unknown): number | undefined }> {
+  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; makes?: Makes; builds?: boolean; known: ReadonlyMap<number, string>; find(part: Part, said: unknown): number | undefined }> {
     const a = r.asking, c = r.call;
     const [about, seats, causes, showsRows, partRows, lacking, clock, titled, making, building, before] = await Promise.all([
       this.ask(`ew:asks_about(entity(${a}), X)`), this.ask(`ew:asks_seat(entity(${a}), P)`), this.ask(`ew:asked_because(entity(${a}), E)`),
@@ -459,7 +466,7 @@ export class CallRunner {
     const none = sections.filter((s) => !s.lines.length && s.asked && s.title).map((s) => s.title);
     // What makes a file is given the words of the call and what is shown with it, and nothing of how an answer is written.
     const system = makes ? [r.asks, makes.style, ...sections.filter((s) => s.lines.length).map((s) => `${s.title ? `${s.title}: ` : ''}${s.lines.join(' ')}`.slice(0, MOST_CHARS))].filter(Boolean).join('\n') : [
-      'You answer one question for a simulation. What is shown below is all that is known of it here, and nothing else is so. A thing is written with its name and its number, as in Mara (#12). Where you are to name one, give its number.',
+      'You answer one question for a simulation. What is shown below is all that is known of it here, and nothing else is so. A thing is written with its name and its number, as in Mara (#12). Where you are to name one, give its number. In a text, write its name alone.',
       r.asks,
       whole || !known.has(subject) ? '' : `It is about ${worded(value('entity', subject), '', known, now)}.`,
       ...seen,
@@ -473,7 +480,7 @@ export class CallRunner {
     const byName = new Map<string, number>();
     for (const [e, n] of known) { const w = n.toLowerCase(); if (!byName.has(w)) byName.set(w, e); }
     return {
-      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(makes ? { makes } : {}), ...(building.rows.length ? { builds: true } : {}), ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
+      name: str(titled.rows[0]?.N) || 'call', system, parts, known, ...(makes ? { makes } : {}), ...(building.rows.length ? { builds: true } : {}), ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
       find: (p, said) => {
         const t = typeof said === 'object' && said !== null ? str((said as { name?: unknown }).name) || String((said as { id?: unknown }).id ?? '') : String(said).trim();
         const n = /^#?(\d+)$/.exec(t) ?? /#(\d+)/.exec(t), e = n ? Number(n[1]) : byName.get(t.toLowerCase());

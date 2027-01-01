@@ -169,6 +169,13 @@ describe('the calls of a Reality', () => {
     await host(r, async (a) => { a.onText!('{"says": "Six pen'); a.onText!('{"says": "Six pennies.\\n'); return { text: '{"says": "Six pennies.\\nNow."}', model: 'm' }; }, { said: (_a, _p, t, done) => void said.push([t, done]) }).settled();
     expect(said).toEqual([['Six pen', false], ['Six pennies.\n', false], ['Six pennies.\nNow.', true]]);
   });
+  it('keeps names without numbers in texts, and says which list was empty', async () => {
+    const r = reality(), said: string[] = [];
+    await host(r, async (a) => { a.onText!('{"says": "Ask Ivo (#2'); a.onText!('{"says": "Ask Ivo (#2), or #3 at 4'); return { text: '{"says": "Ask Ivo (#2), or #3 at 4.", "deeds": []}', model: 'm' }; }, { said: (_a, _p, t) => void said.push(t) }).settled();
+    expect(said).toEqual(['Ask Ivo', 'Ask Ivo, or a wolf at 4', 'Ask Ivo, or a wolf at 4.']);
+    expect(r.filed()).toEqual([[{ part: 'says', item: 0, field: '', text: 'Ask Ivo, or a wolf at 4.' }, ['ew:reply_to', 200]]]);
+    expect(r.state.writes.at(-1)).toContainEqual({ op: 'relate', kind: 'ew:gave_none', from: 200, to: 302, fields: [] });
+  });
   it('can be given up', async () => {
     const r = reality();
     const runner = host(r, (a) => new Promise((_ok, no) => a.signal.addEventListener('abort', () => no(new Error('stopped')))));
