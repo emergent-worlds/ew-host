@@ -1,6 +1,6 @@
 /** What a module brings beside or instead of code, and the slots of any pack (command-center #575). */
 import { describe, expect, it } from 'vitest';
-import { checkItem, connectHost, contentSetup, EngineRelay, HostBridge, itemFiles, kindsIn, Manifest, markOf, pairedTransports, readContent, type Content, type Filler, type HostHandlers } from '../src/index.js';
+import { checkItem, connectHost, contentSetup, EngineRelay, HostBridge, itemFiles, kindsIn, Manifest, markOf, pairedTransports, putIn, readContent, type Content, type Filler, type HostHandlers } from '../src/index.js';
 
 const files = (o: Record<string, unknown>) => new Map(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]));
 const manifest = { name: 'kestrel-inn', kind: 'module', version: '1.0.0', owner: '@mercerpress', description: 'An inn with its people.', engine: '^2', structures: { 'ew:metadata': '^2' } };
@@ -75,5 +75,31 @@ describe('a slot of any pack', () => {
   it('asks nothing of a host that has no such answer', async () => {
     const { page } = await host({});
     await expect(page.fillers()).rejects.toThrow();
+  });
+});
+
+describe('a large setup', () => {
+  const thing = (id: string, by?: string) => ({ id, components: { 'ew:metadata': { name: id, summary: 'x'.repeat(100), ...(by ? { by: `@${by}` } : {}) } } });
+  const setup = { things: [thing('a', 'z'), ...Array.from({ length: 60 }, (_, i) => thing(`t${i}`, i ? `t${i - 1}` : undefined)), thing('p', 'q'), thing('q', 'p'), thing('z')], links: [{ kind: 'ew:at', from: 't3', to: 't50' }, { kind: 'ew:at', from: 'a', to: '#7' }, { kind: 'ew:at', from: '#7', to: '#8' }] };
+  const engine = (fails = Infinity) => {
+    const w = { n: 100, parts: [] as { things: { id: string; components: Record<string, Record<string, string>> }[]; links: { from: string; to: string }[] }[], back: [] as unknown[],
+      setup: async (s: never) => { const x = s as (typeof w.parts)[0]; if (w.parts.length >= fails) throw new Error('refused'); w.parts.push(x); const here = new Set(x.things.map((t) => t.id));
+        for (const t of x.things) for (const v of Object.values(t.components['ew:metadata']!)) if (v.startsWith('@')) expect(here.has(v.slice(1)) || /^@#\d+$/.test(v)).toBe(true);
+        for (const l of x.links) for (const e of [l.from, l.to]) expect(here.has(e) || /^#\d+$/.test(e)).toBe(true);
+        return Object.fromEntries(x.things.map((t) => [t.id, w.n++])); },
+      request: async (c: unknown[]) => void w.back.push(...c) };
+    return w;
+  };
+  it('goes in as it is where it is small', async () => { const w = engine(); await putIn(w, setup); expect(w.parts).toEqual([setup]); });
+  it('goes in by parts, each naming only what is there', async () => {
+    const w = engine(), made = await putIn(w, setup, 2_000);
+    expect(w.parts.length).toBeGreaterThan(3);
+    for (const p of w.parts) expect(JSON.stringify(p).length).toBeLessThan(2_400);
+    expect(Object.keys(made).sort()).toEqual(setup.things.map((t) => t.id).sort());
+    expect(w.parts.flatMap((p) => p.links)).toHaveLength(3);
+  });
+  it('comes out again where a later part is refused', async () => {
+    const w = engine(2); await expect(putIn(w, setup, 2_000)).rejects.toThrow('refused');
+    expect(w.back).toHaveLength(w.parts.flatMap((p) => p.things).length);
   });
 });

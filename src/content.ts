@@ -135,3 +135,73 @@ export function contentSetup(content: Content, put: PutIn): { things: unknown[];
     links: [...links, ...fastened, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: at, fields: { local: t.id } }))],
   };
 }
+
+/** An engine takes a setup of two megabytes at the most. */
+export const MOST_BYTES = 1_500_000;
+type SetupThing = { id: string; components: Record<string, Record<string, unknown>> };
+type SetupLink = { kind: string; from: string; to: string; fields?: Record<string, unknown>; both_ways?: boolean };
+export interface SetupOf { things: unknown[]; links: unknown[] }
+
+/**
+ * A large setup in parts that an engine takes one after the other. What a thing names stands in its part or an earlier one,
+ * and a link comes with the later of its two ends. A name of an earlier part is put as `#` and its number once that is known.
+ */
+export function inParts(setup: SetupOf, most = MOST_BYTES): SetupOf[] {
+  const things = setup.things as SetupThing[], links = setup.links as SetupLink[];
+  const bytesOf = new TextEncoder(), size = (x: unknown) => bytesOf.encode(JSON.stringify(x)).length + 1;
+  if (size(setup) <= most) return [setup];
+  const byId = new Map(things.map((t) => [t.id, t])), order: SetupThing[] = [], seen = new Set<string>();
+  const named = (v: unknown, out: string[] = []): string[] => { if (typeof v === 'string') { if (v.startsWith('@') && byId.has(v.slice(1))) out.push(v.slice(1)); } else if (Array.isArray(v)) for (const x of v) named(x, out); return out; };
+  const needs = new Map(things.map((t) => [t.id, Object.values(t.components).flatMap((c) => Object.values(c).flatMap((v) => named(v)))]));
+  // What is named goes first. By hand, since a long chain would be too deep to follow by calls.
+  for (const t of things) {
+    const way: [string, number][] = [[t.id, 0]];
+    if (seen.has(t.id)) continue;
+    seen.add(t.id);
+    while (way.length) {
+      const at = way[way.length - 1]!, next = needs.get(at[0])![at[1]++];
+      if (next === undefined) { order.push(byId.get(at[0])!); way.pop(); } else if (!seen.has(next)) { seen.add(next); way.push([next, 0]); }
+    }
+  }
+  const of = new Map<string, SetupLink[]>();
+  const place = new Map(order.map((t, i) => [t.id, i]));
+  for (const l of links) { const a = place.get(l.from) ?? -1, b = place.get(l.to) ?? -1, end = order[Math.max(a, b)]?.id ?? ''; of.set(end, [...(of.get(end) ?? []), l]); }
+  const parts: SetupOf[] = [];
+  let now: { things: SetupThing[]; links: SetupLink[] } = { things: [], links: of.get('') ?? [] }, bytes = 40 + now.links.reduce((n, l) => n + size(l), 0);
+  // A part ends only where nothing in it still waits for a name that comes later.
+  const open = new Set<string>();
+  let cut = 0, atCut = { links: 0, bytes: 0 };
+  for (const t of order) {
+    const more = of.get(t.id) ?? [], add = size(t) + more.reduce((n, l) => n + size(l), 0);
+    if (bytes + add > most && cut > 0) {
+      parts.push({ things: now.things.slice(0, cut), links: now.links.slice(0, atCut.links) });
+      now = { things: now.things.slice(cut), links: now.links.slice(atCut.links) };
+      bytes = 40 + bytes - atCut.bytes; cut = 0;
+    }
+    now.things.push(t); now.links.push(...more); bytes += add;
+    open.delete(t.id);
+    for (const n of needs.get(t.id)!) if (place.get(n)! > place.get(t.id)!) open.add(n);
+    if (!open.size) { cut = now.things.length; atCut = { links: now.links.length, bytes }; }
+  }
+  if (now.things.length || now.links.length) parts.push(now);
+  return parts;
+}
+
+/** Puts a setup in, whole or not at all, in as many parts as it takes, and gives the number of each thing by its name. */
+export async function putIn(w: { setup(setup: never): Promise<Record<string, number>>; request(commands: unknown[]): Promise<unknown>; settle?(commands: unknown[]): Promise<unknown> }, setup: SetupOf, most = MOST_BYTES): Promise<Record<string, number>> {
+  const made: Record<string, number> = {};
+  const known = (x: string) => (made[x] === undefined ? x : `#${made[x]}`);
+  const value = (v: unknown): unknown => (typeof v === 'string' ? (v.startsWith('@') && made[v.slice(1)] !== undefined ? `@#${made[v.slice(1)]}` : v) : Array.isArray(v) ? v.map(value) : v);
+  const fields = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, value(v)]));
+  for (const part of inParts(setup, most)) {
+    const things = (part.things as SetupThing[]).map((t) => ({ id: t.id, components: Object.fromEntries(Object.entries(t.components).map(([k, c]) => [k, fields(c)])) }));
+    const links = (part.links as SetupLink[]).map((l) => ({ ...l, from: known(l.from), to: known(l.to), ...(l.fields ? { fields: fields(l.fields) } : {}) }));
+    try { Object.assign(made, await w.setup({ things, links } as never)); } catch (e) {
+      // What had gone in comes out again.
+      const back = Object.values(made).map((entity) => ({ op: 'despawn', entity, cascade: true }));
+      if (back.length) await (w.settle ? w.settle(back) : w.request(back)).catch(() => undefined);
+      throw e;
+    }
+  }
+  return made;
+}
