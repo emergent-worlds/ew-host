@@ -38,9 +38,12 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('write'), args: z.object({ path: WritablePath, data: z.string().max(Math.ceil(WRITE_MAX / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('label'), args: z.object({ text: z.string().min(2).max(1024 * 1024) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('remove'), args: z.object({ path: WritablePath }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('status'), args: z.object({ line: z.string().max(140), day: z.number().int().nonnegative().optional() }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), as: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64).optional() }) }),
+  // The same in the name of a module that the Reality uses, whose rights it is held to (1.32). A call of its own: a server before it would take a name it does not know for none, and answer with the agent's rights.
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('module'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), module: z.string().regex(/^[a-z0-9][a-z0-9._-]*$/).max(100) }) }),
 ]);
 
 /**
@@ -54,6 +57,8 @@ export interface RawCall {
   body?: string;
   /** A tunnel of the connection's folder, by its name in the folder's contract. */
   as?: string;
+  /** A module that the Reality uses, by its name, in whose rights the call is made (1.32). */
+  module?: string;
 }
 export interface RawReply {
   status: number;
@@ -77,6 +82,11 @@ export interface ServeOptions {
    * sound or a picture a person adds in Studio while the Reality runs. Absent, write calls are refused.
    */
   write?(path: string, data: Uint8Array): Promise<void>;
+  /**
+   * Writes the running Reality's label, kept with its next save, for the host's connection (1.32): what it uses, as a module is
+   * put in or taken out. Whoever answers holds it to `labelChange`. Absent, it is refused.
+   */
+  label?(text: string): Promise<void>;
   /**
    * Removes a file from the running Reality's folder, so its next save leaves it out, for the host's connection (1.7):
    * the agent's change to the Reality's own files, or its undo. Absent, remove calls are refused.
@@ -148,6 +158,11 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           result = { written: m.args.path };
           break;
         }
+        case 'label':
+          if (!options.label) throw new Error('this connection does not change what the Reality uses');
+          await options.label(m.args.text);
+          result = { written: 'manifest.json' };
+          break;
         case 'remove':
           if (!options.remove) throw new Error('this connection does not remove the Reality’s files');
           await options.remove(m.args.path);
@@ -159,6 +174,7 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           result = { set: true };
           break;
         case 'raw':
+        case 'module':
           if (!options.raw) throw new Error('this connection does not reach the engine’s own API');
           result = await options.raw(m.args);
           break;
@@ -182,6 +198,8 @@ export interface SocketEngine extends EnginePort {
   save(reason: string): Promise<{ version: string }>;
   /** Writes a file into the running Reality's folder, kept with its next save (1.6); absent where the engine runs no server. */
   write?(path: string, data: Uint8Array): Promise<void>;
+  /** Writes the running Reality's label, in which only what it uses may be another (1.32); kept with its next save. */
+  label?(text: string): Promise<void>;
   /** Removes a file from the running Reality's folder, left out of its next save (1.7); absent where the engine runs no server. */
   remove?(path: string): Promise<void>;
   /** Gives the session the Reality's status line and the day it reached (1.12), which its heartbeat reports to the platform. */
@@ -247,9 +265,10 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
       for (let i = 0; i < data.length; i += 0x8000) text += String.fromCharCode(...data.subarray(i, i + 0x8000));
       await call('write', { path, data: btoa(text) });
     },
+    label: async (text) => void (await call('label', { text })),
     remove: async (path) => void (await call('remove', { path })),
     status: async (line, day) => void (await call('status', { line: line.slice(0, 140), ...(day !== undefined && Number.isSafeInteger(day) && day >= 0 ? { day } : {}) })),
-    raw: (c) => call('raw', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,
+    raw: (c) => call(c.module === undefined ? 'raw' : 'module', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.module !== undefined ? { module: c.module } : c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,
     close: () => {
       off();
       for (const p of pending.values()) (clearTimeout(p.timer), p.reject(new Error('the connection closed')));

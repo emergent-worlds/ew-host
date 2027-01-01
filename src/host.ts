@@ -291,6 +291,8 @@ export class HostBridge {
       case 'file.write':
         if (!this.kept(m.path)) throw refuse('not_kept', `the contract keeps no files under ${m.path}`);
         if (m.type === 'file.read') return h.fileRead ? { data: await h.fileRead(m.path) } : missing('its files');
+        // A page may read the label where its contract keeps it, and write it nowhere: that would be to change what the Reality uses.
+        if (/^[./]*manifest\.json$/i.test(m.path)) throw refuse('not_kept', 'a page does not write the Reality’s label');
         return h.fileWrite ? (await h.fileWrite(m.path, m.data), { written: m.path }) : missing('its files');
       case 'file.list':
         if (!this.kept(m.prefix)) throw refuse('not_kept', `the contract keeps no files under ${m.prefix}`);

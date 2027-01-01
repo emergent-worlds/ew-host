@@ -126,3 +126,42 @@ export async function stopOnOpen(engine: ClockEngine | undefined, log: (problem:
     return false;
   }
 }
+
+/**
+ * The speed that a page gave the clock, set back once the page is gone (command-center #575). A page hurries a long stretch of
+ * time and slows the clock again when it is over, which it cannot do when it is closed in between: time would then hurry on
+ * for whoever opens the Reality next, and the page would take that for its usual speed. Whoever holds the session hears each
+ * thing a page asks before it is done, and says when the last page has gone.
+ */
+export class PageSpeed {
+  /** What it was before a page first changed it, and what a page last gave it. */
+  private was: { clock: number; speed: number; given: number } | undefined;
+
+  constructor(private readonly engine: () => ClockEngine | undefined) {}
+
+  private async read(engine: ClockEngine): Promise<{ id: number; speed: number } | null> {
+    const r = await engine.query('engine:clock(C, speed: V)'), row = r.rows[0], at = (name: string) => Number((row?.[r.columns.indexOf(name)] as { v?: unknown } | undefined)?.v);
+    return row ? { id: at('C'), speed: at('V') } : null;
+  }
+
+  /** To be awaited before a page's request is made. It asks the engine nothing unless the request gives the clock a speed. */
+  async before(request: { commands?: readonly unknown[] } | undefined): Promise<void> {
+    const gives = (request?.commands ?? []).flatMap((c) => { const x = c as { op?: unknown; kind?: unknown; field?: unknown; value?: { v?: unknown } } | null; return x?.op === 'set' && x.kind === 'engine:clock' && x.field === 'speed' ? [Number(x.value?.v)] : []; });
+    const given = gives.at(-1);
+    if (given === undefined || !Number.isFinite(given)) return;
+    if (this.was) { if (given === this.was.speed) this.was = undefined; else this.was.given = given; return; }
+    const engine = this.engine(), now = engine && (await this.read(engine).catch(() => null));
+    if (now && now.speed !== given) this.was = { clock: now.id, speed: now.speed, given };
+  }
+
+  /** The last page has gone: the clock has its speed again, unless somebody else has given it another since. */
+  async gone(): Promise<boolean> {
+    const was = this.was, engine = this.engine();
+    this.was = undefined;
+    if (!was || !engine) return false;
+    const now = await this.read(engine).catch(() => null);
+    if (!now || now.id !== was.clock || now.speed !== was.given) return false;
+    await engine.request([{ op: 'set', entity: was.clock, kind: 'engine:clock', field: 'speed', value: { t: 'float', v: was.speed } }]);
+    return true;
+  }
+}

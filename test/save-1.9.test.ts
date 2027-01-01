@@ -50,6 +50,15 @@ describe('1.9: saves a page names, and files it offers', () => {
     await expect(other.save('x'.repeat(SAVE_NAME_MAX + 1))).rejects.toMatchObject({ code: 'malformed' });
   });
 
+  it('lets a page read the Reality’s label where its contract keeps it, and never write it (1.32)', async () => {
+    const [hostSide, pageSide] = pairedTransports(), wrote: string[] = [];
+    new HostBridge(hostSide, { manifest: Manifest.parse(manifest), contract: { ...contract, keeps: [{ prefix: 'manifest.json', description: 'Its label.' }] } as never, engine: new FakeRelay(), handlers: { fileRead: async () => btoa('{}'), fileWrite: async (path) => void wrote.push(path) }, reality: { name: 'Salt Harbor', version: '2.0.0' }, display, frame });
+    const conn = await connectHost(pageSide);
+    expect(await conn.readFile('manifest.json')).toBe(btoa('{}'));
+    await expect(conn.writeFile('manifest.json', btoa('{"uses":{}}'))).rejects.toMatchObject({ code: 'not_kept' });
+    expect(wrote).toEqual([]);
+  });
+
   it('offers a file the page exports to the host’s dialog', async () => {
     const offered: { name: string; data: string }[] = [];
     const { conn } = await open({ exportFile: async (m) => void offered.push({ name: m.name, data: m.data }) });
