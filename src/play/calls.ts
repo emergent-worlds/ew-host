@@ -19,6 +19,8 @@ export interface CallEngine {
 }
 
 export type Mind = 'quick' | 'usual' | 'careful';
+/** A call whose answer is a file (`ew:makes_picture`): whoever answers puts it into the Reality and gives `{"file": "its path", "shows": "what is in it"}`. */
+export interface Makes { form: 'image' | 'sound' | 'voice'; style: string; wide: number; high: number }
 /** One question as it is put to a model, or to whoever holds the seat. */
 export interface ModelAsk {
   /** The call's own name, for the record of what was spent on what. */
@@ -35,6 +37,8 @@ export interface ModelAsk {
   about?: { id: number; name: string };
   /** The seat that is to answer, where the call has one. */
   seat?: { id: number; name: string };
+  /** What is to be made, where the answer is a file and no text. `system` is then the whole of what it is made from. */
+  makes?: Makes;
   asking: number;
   signal: AbortSignal;
   /** The answer as far as it has come. */
@@ -53,8 +57,11 @@ export interface CallHost {
   log?(line: string): void;
 }
 
-/** What `answer` may reject with as `code`. `turns_limit` carries `until`, in milliseconds from now. */
-export const REFUSALS = ['compute_used_up', 'blocked', 'turns_limit', 'unavailable'] as const;
+/**
+ * What `answer` may reject with as `code`. `turns_limit` carries `until`, in milliseconds from now. `cannot` says that nobody
+ * here could ever answer such a call, as one for a sound where there is nothing that makes sounds: it is not asked again.
+ */
+export const REFUSALS = ['compute_used_up', 'blocked', 'turns_limit', 'unavailable', 'cannot'] as const;
 
 type Cell = unknown;
 const inner = (x: unknown): unknown => { const v = x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x; return Array.isArray(v) ? v.map(inner) : v; };
@@ -274,11 +281,11 @@ export class CallRunner {
       const q = await this.question(r);
       let units = 0, model = '', object: Record<string, unknown> | null = null;
       const messages: ModelAsk['messages'] = [{ role: 'user', content: r.words || 'Answer now.' }];
-      const first = q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
+      const first = q.makes ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
       for (let looked = 0; ; looked++) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
-          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}),
+          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}), ...(q.makes ? { makes: q.makes } : {}),
           ...(first && this.host.said ? { onText: (t) => { const s = textSoFar(t, first); if (s && !signal.aborted) this.host.said!(r.asking, first, s.text, false); } } : {}),
         };
         const says = await this.host.answer(ask);
@@ -306,7 +313,7 @@ export class CallRunner {
       this.host.log?.(`A call could not be made: ${why}`);
       if (code === 'turns_limit') { this.rest = { until: now + (typeof until === 'number' ? until : 3_600_000), why }; await (r.waits ? this.unanswered(r, why) : this.back(r)).catch(() => undefined); return; }
       k.failed++;
-      if (code === 'compute_used_up' || code === 'blocked' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why).catch(() => undefined); return; }
+      if (code === 'compute_used_up' || code === 'blocked' || code === 'cannot' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why).catch(() => undefined); return; }
       // A few seconds, then twice as long each time.
       k.until = now + Math.min(60_000, 3_000 * 2 ** (k.failed - 1));
       await this.back(r).catch(() => undefined);
@@ -350,13 +357,14 @@ export class CallRunner {
   }
 
   /** Everything that is put before whoever answers. */
-  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; find(part: Part, said: unknown): number | undefined }> {
+  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; makes?: Makes; find(part: Part, said: unknown): number | undefined }> {
     const a = r.asking, c = r.call;
-    const [about, seats, causes, showsRows, partRows, lacking, clock, titled, before] = await Promise.all([
+    const [about, seats, causes, showsRows, partRows, lacking, clock, titled, making, before] = await Promise.all([
       this.ask(`ew:asks_about(entity(${a}), X)`), this.ask(`ew:asks_seat(entity(${a}), P)`), this.ask(`ew:asked_because(entity(${a}), E)`),
       this.ask(`ew:shows_for(S, entity(${c})), ew:call_shows(S, title: T, ask: Q, says: W, order: O, most: M)`),
       this.ask(`ew:part_for(P, entity(${c})), ew:call_part(P, name: N, field: F, means: M, form: K, among: Q, choices: L, low: Lo, high: Hi, needed: D, least: Le, most: Mo)`),
       this.ask(`ew:asking_lacks(entity(${a}), P)`), this.ask('engine:clock(C, now: N)'), this.ask(`ew:metadata(entity(${c}), name: N)`),
+      this.ask(`ew:makes_picture(entity(${c}), form: F, style: S, wide: W, high: H)`),
       r.remembers > 0 ? this.ask(`ew:asks_about(entity(${a}), X), ew:asks_about(B, X), ew:asking_of(B, entity(${c})), ew:asking(B, state: "done", ended: T, words: W)`) : Promise.resolve({ rows: [] as Row[], raw: null }),
     ]);
     const now = num(clock.rows[0]?.N), subject = about.rows[0] ? num(about.rows[0].X) : c, seat = seats.rows[0] ? num(seats.rows[0].P) : undefined;
@@ -380,6 +388,9 @@ export class CallRunner {
     const among = new Map<number, TurnAnswer[]>();
     await Promise.all(parts.filter((p) => p.form === 'thing' && p.among).map(async (p) => among.set(p.id, (await Promise.all(binds(p.among).map((q) => this.host.engine.query(q).catch(() => null)))).filter((x): x is TurnAnswer => !!x))));
     const known = await this.names([...sets.flatMap((x) => x.answers), ...[...among.values()].flat()], [subject, ...(seat !== undefined ? [seat] : []), ...(played ?? [])]);
+    const of = making.rows[0], makes: Makes | undefined = of && { form: of.F === 'sound' || of.F === 'voice' ? of.F : 'image', style: str(of.S), wide: num(of.W), high: num(of.H) };
+    // A number beside a name would be drawn or spoken.
+    const plainly = makes ? 'name' : '';
     const sections: Shown[] = sets.map(({ s, answers }) => {
       const lines: string[] = [];
       let n = 0;
@@ -387,7 +398,7 @@ export class CallRunner {
         if (n++ >= s.most) continue;
         const at = (name: string) => x.columns.indexOf(name);
         const line = s.says
-          ? s.says.replace(/\{(\w+)(?:\|(\w+))?\}/g, (_m, name: string, how?: string) => (at(name) >= 0 ? worded(row[at(name)], how ?? '', known, now) : name === 'Subject' ? worded(value('entity', subject), how ?? '', known, now) : name === 'Played' && played?.[0] !== undefined ? worded(value('entity', played[0]), how ?? '', known, now) : ''))
+          ? s.says.replace(/\{(\w+)(?:\|(\w+))?\}/g, (_m, name: string, how?: string) => (at(name) >= 0 ? worded(row[at(name)], how ?? plainly, known, now) : name === 'Subject' ? worded(value('entity', subject), how ?? plainly, known, now) : name === 'Played' && played?.[0] !== undefined ? worded(value('entity', played[0]), how ?? plainly, known, now) : ''))
           : x.columns.map((col, i) => `${col}: ${worded(row[i], '', known, now)}`).join(', ');
         if (!lines.includes(line)) lines.push(line);
       }
@@ -409,7 +420,8 @@ export class CallRunner {
       return `## ${s.title || 'Shown'}\n- ${body.length > MOST_CHARS ? `${body.slice(0, MOST_CHARS)}...` : body}${s.left ? `\n- and ${s.left} more that are not shown` : ''}`;
     });
     const none = sections.filter((s) => !s.lines.length && s.asked && s.title).map((s) => s.title);
-    const system = [
+    // What makes a file is given the words of the call and what is shown with it, and nothing of how an answer is written.
+    const system = makes ? [r.asks, makes.style, ...sections.filter((s) => s.lines.length).map((s) => `${s.title ? `${s.title}: ` : ''}${s.lines.join(' ')}`.slice(0, MOST_CHARS))].filter(Boolean).join('\n') : [
       'You answer one question for a simulation. What is shown below is all that is known of it here, and nothing else is so. A thing is written with its name and its number, as in Mara (#12). Where you are to name one, give its number.',
       r.asks,
       `It is about ${worded(value('entity', subject), '', known, now)}.`.replace(/^It is about #\d+\.$/, ''),
@@ -424,7 +436,7 @@ export class CallRunner {
     const byName = new Map<string, number>();
     for (const [e, n] of known) { const w = n.toLowerCase(); if (!byName.has(w)) byName.set(w, e); }
     return {
-      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
+      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(makes ? { makes } : {}), ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
       find: (p, said) => {
         const t = typeof said === 'object' && said !== null ? str((said as { name?: unknown }).name) || String((said as { id?: unknown }).id ?? '') : String(said).trim();
         const n = /^#?(\d+)$/.exec(t) ?? /#(\d+)/.exec(t), e = n ? Number(n[1]) : byName.get(t.toLowerCase());

@@ -7,7 +7,7 @@ const L = (...v: string[]) => ({ t: 'list', v: v.map(T) }), NONE = { t: 'nothing
 type Command = Record<string, unknown>;
 
 /** A Reality with one call (100) about Mara (1), one asking (200), and the answers that its queries would get. */
-function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean } = {}) {
+function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean; makes?: unknown[] } = {}) {
   const state = { now: o.orphan ? 'asked' : 'waiting', writes: [] as Command[][], setups: [] as unknown[] };
   const parts = o.parts ?? [[E(301), E(100), T('says'), T(''), T('Their words.'), T('text'), T(''), L(), NONE, NONE, B(true), I(0), I(8)], [E(302), E(100), T('deeds'), T('what'), T('The deed.'), T('choice'), T(''), L('take', 'give'), NONE, NONE, B(true), I(0), I(2)], [E(303), E(100), T('deeds'), T('to'), T('To whom.'), T('thing'), T('ew:at(X, P), ew:at(Subject, P)'), L(), NONE, NONE, B(true), I(0), I(2)]];
   const answer = (q: string): { columns: string[]; rows: unknown[][] } | undefined => {
@@ -15,6 +15,7 @@ function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: n
     if (q.startsWith('ew:asking(A, state: "waiting", ready: true')) return { columns: ['A', 'W', 'T', 'C', 'Q', 'M', 'O', 'R', 'L', 'B', 'N', 'F', 'H'], rows: state.now === 'waiting' ? [[E(200), T(o.words ?? ''), I(0), E(100), T('What do they say?'), T('careful'), I(0), I(0), I(o.looks ?? 0), B(false), I(0), L(...(o.mayFile ?? [])), B(!!o.waits)]] : [] };
     if (q === 'ew:asking(entity(200), state: S)') return { columns: ['S'], rows: [[T(state.now)]] };
     if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(1)]] };
+    if (q.startsWith('ew:makes_picture(entity(100)')) return { columns: ['F', 'S', 'W', 'H'], rows: o.makes ? [o.makes] : [] };
     if (q.startsWith('ew:asks_seat')) return { columns: ['P'], rows: [[E(50)]] };
     if (q.startsWith('ew:asked_because')) return { columns: ['A', 'E'], rows: [] };
     if (q.startsWith('ew:shows_for')) return { columns: ['S', 'C', 'T', 'Q', 'W', 'O', 'M'], rows: [[E(401), E(100), T('Who is there'), T('ew:at(X, P), ew:at(Subject, P), ew:metadata(X, name: N), ew:seen(X, at: At)'), T('{X}, last seen {At|ago}'), I(2), I(1)], [E(402), E(100), T('What set it off'), T('ew:event(Cause)'), T(''), I(1), I(5)], [E(403), E(100), T('Debts'), T('ew:debt(Subject, V)'), T(''), I(3), I(5)]] };
@@ -61,6 +62,17 @@ describe('the calls of a Reality', () => {
     ]);
     expect(r.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'state', value: T('given') });
     expect(r.state.writes.at(-1)).toContainEqual({ op: 'add', entity: 200, kind: 'ew:asking', field: 'cost', value: F(2.5) });
+  });
+  it('asks for a file where the answer is one, by the words of the call and what is shown, and nothing else', async () => {
+    const file = [E(301), E(100), T('file'), T(''), T('Its path.'), T('text'), T(''), L(), NONE, NONE, B(true), I(0), I(1)];
+    const r = reality({ makes: [T('image'), T('A woodcut.'), I(512), I(640)], parts: [file] }), asked: ModelAsk[] = [];
+    await host(r, async (a) => { asked.push(a); return { text: '{"file": "media/200.png"}', model: 'painter', units: 9 }; }).settled();
+    expect(asked[0]).toMatchObject({ makes: { form: 'image', style: 'A woodcut.', wide: 512, high: 640 } });
+    expect(asked[0]!.system).toBe('What do they say?\nA woodcut.\nWho is there: Ivo, last seen 24 hours ago');
+    expect(r.filed()).toEqual([[{ part: 'file', item: 0, field: '', text: 'media/200.png' }, ['ew:reply_to', 200]]]);
+    const not = reality({ makes: [T('sound'), T(''), I(0), I(0)], parts: [file] }); let n = 0;
+    await host(not, async () => { n++; throw Object.assign(new Error('Nothing here makes sounds.'), { code: 'cannot' }); }).settled();
+    expect(n).toBe(1); expect(not.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'state', value: T('unanswered') });
   });
   it('asks again only for what was lacking', async () => {
     const r = reality({ lacks: [301] }); let system = '';

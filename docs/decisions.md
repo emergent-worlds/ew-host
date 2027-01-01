@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.24, a call that is answered with a file
+
+**Decision.** A call that carries `ew:makes_picture` is put with what is to be made (`ModelAsk.makes`: an image, a sound or a voice, its style and size), and with the words of the call and what it shows alone. Whoever answers puts the file into the Reality and gives its path as the part `file`. A refusal with the code `cannot` says that nobody here could ever answer such a call, and it is not asked again.
+
+**Rationale.** Command-center #575. Pictures were a module of one pack that asked a model from the page, and the Reality knew nothing of them. They now stand in the Reality (structure `ew:picture`), and are made by whatever runs it.
+
+**Alternatives.** A runner of its own for pictures: everything else about them, when they are made, for whom, how often and what becomes of a failure, is a call's.
+
 ## 2027-01-01: 1.23, looks ahead that stand in the Reality
 
 **Decision.** `play/forecasts.ts` holds `ForecastRunner`, which carries out the looks ahead that a Reality keeps as data (structure `ew:forecast`): it runs as many copies as are asked for, with what is to be different and without, reads each with one question that is always the same, files each as it came out, and says how far it got or why it could not. It runs with no page open, one look ahead at a time, and never one twice.
