@@ -30,7 +30,7 @@ describe('the content of a module', () => {
     expect(() => contentSetup(c, { item, filled: {} })).toThrow('town is not said: the town it stands in');
     expect(contentSetup(c, { item, filled: { town: 12 }, now: 90 })).toEqual({
       things: [{ id: 'the_module', components: { 'ew:item': { name: '@mercerpress/kestrel-inn', kind: 'module', version: '1.0.0', author: '@mercerpress', taken: 90 } } }, { id: 'inn', components: { 'ew:metadata': { name: 'The Kestrel' }, 'x:sign': { shows: '@bird' } } }, { id: 'bird', components: {} }],
-      links: [{ kind: 'ew:within', from: 'inn', to: '#12' }, { kind: 'ew:fastened_to', from: 'the_module', to: '#12', fields: { end: 'town' } }, { kind: 'ew:from_item', from: 'inn', to: 'the_module', fields: { key: 'inn' } }, { kind: 'ew:from_item', from: 'bird', to: 'the_module', fields: { key: 'bird' } }],
+      links: [{ kind: 'ew:within', from: 'inn', to: '#12' }, { kind: 'ew:fastened_to', from: 'the_module', to: '#12', fields: { end: 'town' } }, { kind: 'ew:from_item', from: 'inn', to: 'the_module', fields: { local: 'inn' } }, { kind: 'ew:from_item', from: 'bird', to: 'the_module', fields: { local: 'bird' } }],
     });
     const both = contentSetup(c, { item, filled: { town: 12, rival: 14 } });
     expect(both.links).toContainEqual({ kind: 'x:envies', from: 'inn', to: '#14', fields: { since: 3 } });

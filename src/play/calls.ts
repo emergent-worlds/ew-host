@@ -16,6 +16,8 @@ export interface CallEngine {
   settle?(commands: readonly unknown[]): Promise<unknown>;
   /** Puts in things and links, whole or not at all; for a call that may file some. */
   setup?(setup: { things: unknown[]; links: unknown[] }): Promise<unknown>;
+  /** The engine's description of these kinds, `{ kinds: [{ id, class, description, fields }] }`, so that whoever may file some is told what they hold. */
+  describe?(kinds: readonly string[]): Promise<unknown>;
 }
 
 export type Mind = 'quick' | 'usual' | 'careful';
@@ -78,11 +80,11 @@ const str = (x: unknown) => (typeof x === 'string' ? x : '');
 type Row = Record<string, unknown>;
 const rowsOf = (a: TurnAnswer | null | undefined): Row[] => (a?.rows ?? []).map((r) => Object.fromEntries(a!.columns.map((c, i) => [c, inner(r[i])])));
 
-interface Ready { asking: number; call: number; words: string; asks: string; mind: Mind; order: number; at: number; realRest: number; looks: number; briefing: boolean; remembers: number; mayFile: string[]; waits: boolean }
+interface Ready { asking: number; call: number; words: string; asks: string; mind: Mind; order: number; at: number; realRest: number; looks: number; briefing: boolean; remembers: number; mayFile: string[]; filed: boolean; waits: boolean }
 export interface Part { id: number; name: string; field: string; means: string; form: string; among: string; choices: string[]; low: number | null; high: number | null; needed: boolean; least: number; most: number }
 interface Shown { title: string; lines: string[]; left: number; asked: boolean }
 
-const READY = 'ew:asking(A, state: "waiting", ready: true, words: W, at: T), ew:asking_of(A, C), ew:call(C, asks: Q, mind: M, order: O, real_rest: R, looks: L, briefing: B, remembers: N, may_file: F, waits: H)';
+const READY = 'ew:asking(A, state: "waiting", ready: true, words: W, at: T, filed: D), ew:asking_of(A, C), ew:call(C, asks: Q, mind: M, order: O, real_rest: R, looks: L, briefing: B, remembers: N, may_file: F, waits: H)';
 const MIND: Record<Mind, number> = { quick: 1_000, usual: 4_000, careful: 10_000 };
 /** The most answers of one question that are read, and the most characters of one thing that is shown. */
 const MOST_ROWS = 400, MOST_CHARS = 12_000;
@@ -191,7 +193,9 @@ export function repliesOf(o: Record<string, unknown>, parts: readonly Part[], fi
 
 /** How the parts of an answer are asked for. One that is to name something, where there is nothing now that could be named, is not asked for unless it has to be. */
 function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>): string {
-  const parts = all.filter((p) => p.needed || candidates.get(p.id)?.length !== 0);
+  // A list whose needed part could name nothing now is not asked for at all.
+  const none = new Set(all.filter((p) => p.field !== '' && p.needed && candidates.get(p.id)?.length === 0).map((p) => p.name));
+  const parts = all.filter((p) => !none.has(p.name) && (p.needed || candidates.get(p.id)?.length !== 0));
   const what = (p: Part) => {
     const c = candidates.get(p.id);
     const form = p.form === 'number' ? `a number${p.low !== null && p.high !== null ? ` from ${p.low} to ${p.high}` : p.low !== null ? `, at least ${p.low}` : p.high !== null ? `, at most ${p.high}` : ''}`
@@ -261,7 +265,7 @@ export class CallRunner {
       this.held = !!answer;
       const ready = rowsOf(answer).map((r): Ready => ({
         asking: num(r.A), call: num(r.C), words: str(r.W), asks: str(r.Q), mind: r.M === 'quick' || r.M === 'careful' ? r.M : 'usual', order: num(r.O), at: num(r.T), realRest: num(r.R), looks: num(r.L), briefing: r.B === true,
-        remembers: num(r.N), mayFile: Array.isArray(r.F) ? r.F.map(String) : [], waits: r.H === true,
+        remembers: num(r.N), mayFile: Array.isArray(r.F) ? r.F.map(String) : [], filed: r.D === true, waits: r.H === true,
       })).filter((r) => !this.flight.has(r.asking)).sort((a, b) => a.order - b.order || a.at - b.at || a.asking - b.asking);
       const now = this.host.clock(), rest = this.resting();
       for (const r of ready) {
@@ -281,7 +285,7 @@ export class CallRunner {
 
   private write(commands: readonly unknown[]): Promise<unknown> { const e = this.host.engine; return e.settle ? e.settle(commands) : e.request(commands); }
   private async ask(q: string): Promise<{ rows: Row[]; raw: TurnAnswer | null }> { const raw = (await this.host.engine.query(q).catch(() => null)) ?? null; return { rows: rowsOf(raw), raw }; }
-  private unanswered(r: Ready, why: string): Promise<unknown> { return this.write([set(r.asking, 'why', value('text', why.slice(0, 300))), set(r.asking, 'state', value('text', 'unanswered'))]); }
+  private unanswered(r: Ready, why: string, state = 'unanswered'): Promise<unknown> { return this.write([set(r.asking, 'why', value('text', why.slice(0, 300))), set(r.asking, 'state', value('text', state))]); }
 
   private async take(r: Ready, k: Kept, signal: AbortSignal): Promise<void> {
     try {
@@ -290,7 +294,8 @@ export class CallRunner {
       let units = 0, model = '', object: Record<string, unknown> | null = null;
       const messages: ModelAsk['messages'] = [{ role: 'user', content: r.words || 'Answer now.' }];
       const first = q.makes || q.builds ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
-      for (let looked = 0; ; looked++) {
+      // The questions it may still put before it answers, counted one by one.
+      for (let left = r.looks; ; ) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
           ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}), ...(q.makes ? { makes: q.makes } : {}), ...(q.builds ? { builds: true } : {}),
@@ -299,20 +304,24 @@ export class CallRunner {
         const says = await this.host.answer(ask);
         units += says.units ?? 0; model = says.model || model;
         object = readObject(says.text);
-        const look = object && Array.isArray(object.look) && looked < r.looks ? object.look.map(String).slice(0, 8) : [];
+        const look = object && Array.isArray(object.look) ? object.look.map(String).slice(0, left) : [];
         if (!look.length) break;
-        messages.push({ role: 'assistant', content: JSON.stringify({ look }) }, { role: 'user', content: await this.looked(look) });
+        left -= look.length;
+        messages.push({ role: 'assistant', content: JSON.stringify({ look }) }, { role: 'user', content: `${await this.looked(look)}\n\n${left ? `You can put ${left} more.` : 'Answer now.'}` });
       }
       if (signal.aborted) return;
+      // What was given up, dropped or answered meanwhile is over, and what comes now is no part of it.
+      if (num((await this.ask(`ew:asking(entity(${r.asking}), ended: E)`)).rows[0]?.E, -1) !== -1) { if (units) await this.write([cost(r.asking, units)]); return; }
       if (!object) { await this.write([set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', 'The answer could not be read.')), set(r.asking, 'state', value('text', 'unanswered'))]); return; }
-      const refused = r.mayFile.length && object.file ? await this.file(object.file, r.mayFile) : undefined;
+      // An asking files once, however often it is asked again.
+      const filed = r.mayFile.length && !r.filed && object.file ? await this.file(object.file, r.mayFile) : undefined;
       const replies = repliesOf(object, q.parts, q.find);
       const commands: unknown[] = replies.map((x) => ({ op: 'spawn', then: [
         { op: 'insert', entity: 0, kind: 'ew:reply', fields: [['part', value('text', x.part)], ['item', value('int', x.item)], ['field', value('text', x.field)], ...(x.text !== undefined ? [['text', value('text', x.text)]] : []), ...(x.number !== undefined ? [['number', value('float', x.number)]] : []), ...(x.yes !== undefined ? [['yes', value('bool', x.yes)]] : [])] },
         { op: 'relate', kind: 'ew:reply_to', from: 0, to: r.asking, fields: [] },
         ...(x.names !== undefined ? [{ op: 'relate', kind: 'ew:reply_names', from: 0, to: x.names, fields: [] }] : []),
       ] }));
-      await this.write([...commands, set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', refused ?? '')), set(r.asking, 'state', value('text', 'given'))]);
+      await this.write([...commands, set(r.asking, 'by', value('text', model)), cost(r.asking, units), set(r.asking, 'why', value('text', filed?.why ?? '')), ...(filed?.put ? [set(r.asking, 'filed', value('bool', true))] : []), set(r.asking, 'state', value('text', 'given'))]);
       if (first && this.host.said) { const t = replies.find((x) => x.part === first)?.text; if (t) this.host.said(r.asking, first, t, true); }
       k.failed = 0;
     } catch (e) {
@@ -321,7 +330,7 @@ export class CallRunner {
       this.host.log?.(`A call could not be made: ${why}`);
       if (code === 'turns_limit') { this.rest = { until: now + (typeof until === 'number' ? until : 3_600_000), why }; await (r.waits ? this.unanswered(r, why) : this.back(r)).catch(() => undefined); return; }
       k.failed++;
-      if (code === 'compute_used_up' || code === 'blocked' || code === 'cannot' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why).catch(() => undefined); return; }
+      if (code === 'compute_used_up' || code === 'blocked' || code === 'cannot' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why, code === 'cannot' ? 'refused' : undefined).catch(() => undefined); return; }
       // A few seconds, then twice as long each time.
       k.until = now + Math.min(60_000, 3_000 * 2 ** (k.failed - 1));
       await this.back(r).catch(() => undefined);
@@ -344,14 +353,26 @@ export class CallRunner {
     return `What you asked:\n${answers.join('\n')}`;
   }
 
-  /** Files the things that an answer may put into the Reality by itself. What is refused is said. */
-  private async file(said: unknown, kinds: string[]): Promise<string | undefined> {
-    const s = said as { things?: unknown[]; links?: unknown[] }, things = Array.isArray(s?.things) ? s.things : [], links = Array.isArray(s?.links) ? s.links : [];
-    if (!this.host.engine.setup || (!things.length && !links.length)) return undefined;
-    const used = [...things.flatMap((t) => Object.keys((t as { components?: object })?.components ?? {})), ...links.map((l) => String((l as { kind?: unknown })?.kind))];
-    const not = used.find((u) => !kinds.includes(u));
-    if (not) return `It may not file ${not}.`;
-    try { await this.host.engine.setup({ things, links }); return undefined; } catch (e) { return `What it filed was refused: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300); }
+  /** Files the things that an answer may put into the Reality by itself. What is not allowed is left out, and what is refused is said. */
+  private async file(said: unknown, kinds: string[]): Promise<{ put: boolean; why?: string } | undefined> {
+    const s = said as { things?: unknown[]; links?: unknown[] }, all = Array.isArray(s?.things) ? (s.things as { components?: object }[]) : [], ties = Array.isArray(s?.links) ? (s.links as { kind?: unknown }[]) : [];
+    if (!this.host.engine.setup || (!all.length && !ties.length)) return undefined;
+    const not = new Set<string>();
+    const may = (k: string) => kinds.includes(k) || (not.add(k), false);
+    const things = all.map((t) => ({ ...t, components: Object.fromEntries(Object.entries(t?.components ?? {}).filter(([k]) => may(k))) })).filter((t) => Object.keys(t.components).length);
+    const links = ties.filter((l) => may(String(l?.kind)));
+    const left = not.size ? `It may not file ${[...not].join(', ')}.` : undefined;
+    if (!things.length && !links.length) return { put: false, ...(left ? { why: left } : {}) };
+    try { await this.host.engine.setup({ things, links }); return { put: true, ...(left ? { why: left } : {}) }; } catch (e) { return { put: false, why: `What it filed was refused: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300) }; }
+  }
+
+  /** What the kinds hold that may be filed, a line for each. */
+  private async kinds(ids: readonly string[]): Promise<string> {
+    const of = (await this.host.engine.describe?.(ids).catch(() => undefined)) as { kinds?: { id: string; class?: string; description?: string; fields?: { name: string; type?: string; description?: string; required?: boolean }[] }[] } | undefined;
+    return ids.map((id) => {
+      const k = of?.kinds?.find((x) => x.id === id);
+      return `- ${id}${k?.class === 'relationship' ? ' (a link)' : ''}${k ? `: ${k.description ?? ''}${(k.fields ?? []).map((f) => `\n  - ${f.name}: ${f.type ?? 'text'}. ${f.description ?? ''}${f.required ? ' It has to be given.' : ''}`).join('')}` : ''}`;
+    }).join('\n');
   }
 
   /** The names of every thing in some answers. */
@@ -377,6 +398,8 @@ export class CallRunner {
       r.remembers > 0 ? this.ask(`ew:asks_about(entity(${a}), X), ew:asks_about(B, X), ew:asking_of(B, entity(${c})), ew:asking(B, state: "done", ended: T, words: W)`) : Promise.resolve({ rows: [] as Row[], raw: null }),
     ]);
     const now = num(clock.rows[0]?.N), subject = about.rows[0] ? num(about.rows[0].X) : c, seat = seats.rows[0] ? num(seats.rows[0].P) : undefined;
+    // Whom the call is about is the call itself where it is about the Reality as a whole.
+    const whole = subject === c;
     const played = seat === undefined ? undefined : (await this.ask(`ew:plays(entity(${seat}), B, on: true)`)).rows.map((x) => num(x.B));
     const causeIds = causes.rows.map((x) => num(x.E));
     const binds = (ask: string): string[] => {
@@ -397,6 +420,9 @@ export class CallRunner {
     const among = new Map<number, TurnAnswer[]>();
     await Promise.all(parts.filter((p) => p.form === 'thing' && p.among).map(async (p) => among.set(p.id, (await Promise.all(binds(p.among).map((q) => this.host.engine.query(q).catch(() => null)))).filter((x): x is TurnAnswer => !!x))));
     const known = await this.names([...sets.flatMap((x) => x.answers), ...[...among.values()].flat()], [subject, ...(seat !== undefined ? [seat] : []), ...(played ?? [])]);
+    // Whoever's eyes it is told through may not know who somebody is, or be taken in by a disguise: that one goes by another name here.
+    const eyes = (await this.ask(`ew:through_eyes(entity(${a}), X)`)).rows.map((x) => num(x.X))[0] ?? (r.briefing ? seat ?? subject : undefined);
+    if (eyes !== undefined) for (const k of (await this.ask(`ew:knows_as(entity(${eyes}), Y, name: N)`)).rows) if (str(k.N)) known.set(num(k.Y), str(k.N));
     const of = making.rows[0], makes: Makes | undefined = of && { form: of.F === 'sound' || of.F === 'voice' ? of.F : 'image', style: str(of.S), wide: num(of.W), high: num(of.H) };
     // A number beside a name would be drawn or spoken.
     const plainly = makes ? 'name' : '';
@@ -421,8 +447,9 @@ export class CallRunner {
     }
     const answered = before.rows.sort((x, y) => num(x.T) - num(y.T)).slice(-r.remembers);
     const history = await Promise.all(answered.map(async (x) => {
-      const given = (await this.ask(`ew:reply_to(R, entity(${num(x.B)})), ew:reply(R, part: P, item: I, field: F, text: T, number: V)`)).rows;
-      return `- ${spanWords(now - num(x.T))} ago${str(x.W) ? `, on "${str(x.W)}"` : ''}: ${given.map((g) => `${str(g.P)}${str(g.F) ? ` ${num(g.I) + 1} ${str(g.F)}` : ''}: ${str(g.T) || String(num(g.V))}`).join('; ')}`;
+      const given = (await this.ask(`ew:reply_to(R, entity(${num(x.B)})), ew:reply(R, part: P, item: I, field: F, text: T, number: V, yes: Y)`)).rows;
+      const form = (g: Row) => all.find((p) => p.name === g.P && p.field === str(g.F))?.form;
+      return `- ${spanWords(now - num(x.T))} ago${str(x.W) ? `, on "${str(x.W)}"` : ''}: ${given.map((g) => `${str(g.P)}${str(g.F) ? ` ${num(g.I) + 1} ${str(g.F)}` : ''}: ${form(g) === 'yes' ? (g.Y === true ? 'yes' : 'no') : form(g) === 'number' ? String(num(g.V)) : str(g.T)}`).join('; ')}`;
     }));
     const seen = sections.filter((s) => s.lines.length).map((s) => {
       const body = s.lines.join('\n- ');
@@ -433,12 +460,12 @@ export class CallRunner {
     const system = makes ? [r.asks, makes.style, ...sections.filter((s) => s.lines.length).map((s) => `${s.title ? `${s.title}: ` : ''}${s.lines.join(' ')}`.slice(0, MOST_CHARS))].filter(Boolean).join('\n') : [
       'You answer one question for a simulation. What is shown below is all that is known of it here, and nothing else is so. A thing is written with its name and its number, as in Mara (#12). Where you are to name one, give its number.',
       r.asks,
-      `It is about ${worded(value('entity', subject), '', known, now)}.`.replace(/^It is about #\d+\.$/, ''),
+      whole || !known.has(subject) ? '' : `It is about ${worded(value('entity', subject), '', known, now)}.`,
       ...seen,
       none.length ? `There is nothing under: ${none.join('; ')}.` : '',
       history.length ? `## What you answered before, oldest first\n${history.join('\n')}` : '',
-      r.looks > 0 ? `Before you answer you can put up to ${r.looks} rounds of questions to the simulation in the rule language of its engine: answer {"look": ["a question", ...]} and you are shown what they come to.` : '',
-      r.mayFile.length ? `Beside the rest, "file" may hold things and links to be put into the simulation, of these kinds alone: ${r.mayFile.join(', ')}. Its form is {"things": [{"id": "a name of your own", "components": {"kind": {"field": value}}}], "links": [{"kind": "kind", "from": "a name of your own, or #12", "to": "the same", "fields": {}}]}.` : '',
+      r.looks > 0 ? `Before you answer you can put up to ${r.looks} questions to the simulation in the rule language of its engine, a few at a time or all at once: answer {"look": ["a question", ...]} and you are shown what they come to.` : '',
+      r.mayFile.length && !r.filed ? `Beside the rest, "file" may hold things and links to be put into the simulation, of these kinds alone:\n${await this.kinds(r.mayFile)}\nIts form is {"things": [{"id": "a name of your own", "components": {"kind": {"field": value}}}], "links": [{"kind": "kind", "from": "a name of your own, or #12", "to": "the same", "fields": {}}]}.` : '',
       lacked.size ? 'Your last answer lacked what follows, or had it in a form that could not be used. Give this again, whole.' : '',
       shapeOf(parts, candidates),
     ].filter(Boolean).join('\n\n');

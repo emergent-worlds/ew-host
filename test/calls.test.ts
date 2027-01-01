@@ -7,14 +7,17 @@ const L = (...v: string[]) => ({ t: 'list', v: v.map(T) }), NONE = { t: 'nothing
 type Command = Record<string, unknown>;
 
 /** A Reality with one call (100) about Mara (1), one asking (200), and the answers that its queries would get. */
-function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean; makes?: unknown[]; builds?: boolean } = {}) {
-  const state = { now: o.orphan ? 'asked' : 'waiting', writes: [] as Command[][], setups: [] as unknown[] };
+function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean; makes?: unknown[]; builds?: boolean; whole?: boolean; over?: boolean; eyes?: boolean } = {}) {
+  const state = { filed: false, now: o.orphan ? 'asked' : 'waiting', writes: [] as Command[][], setups: [] as unknown[] };
   const parts = o.parts ?? [[E(301), E(100), T('says'), T(''), T('Their words.'), T('text'), T(''), L(), NONE, NONE, B(true), I(0), I(8)], [E(302), E(100), T('deeds'), T('what'), T('The deed.'), T('choice'), T(''), L('take', 'give'), NONE, NONE, B(true), I(0), I(2)], [E(303), E(100), T('deeds'), T('to'), T('To whom.'), T('thing'), T('ew:at(X, P), ew:at(Subject, P)'), L(), NONE, NONE, B(true), I(0), I(2)]];
   const answer = (q: string): { columns: string[]; rows: unknown[][] } | undefined => {
     if (q === 'ew:asking(A, state: "asked")') return { columns: ['A'], rows: state.now === 'asked' ? [[E(200)]] : [] };
-    if (q.startsWith('ew:asking(A, state: "waiting", ready: true')) return { columns: ['A', 'W', 'T', 'C', 'Q', 'M', 'O', 'R', 'L', 'B', 'N', 'F', 'H'], rows: state.now === 'waiting' ? [[E(200), T(o.words ?? ''), I(0), E(100), T('What do they say?'), T('careful'), I(0), I(0), I(o.looks ?? 0), B(false), I(0), L(...(o.mayFile ?? [])), B(!!o.waits)]] : [] };
+    if (q.startsWith('ew:asking(A, state: "waiting", ready: true')) return { columns: ['A', 'W', 'T', 'C', 'Q', 'M', 'O', 'R', 'L', 'B', 'N', 'F', 'D', 'H'], rows: state.now === 'waiting' ? [[E(200), T(o.words ?? ''), I(0), E(100), T('What do they say?'), T('careful'), I(0), I(0), I(o.looks ?? 0), B(false), I(0), L(...(o.mayFile ?? [])), B(state.filed), B(!!o.waits)]] : [] };
     if (q === 'ew:asking(entity(200), state: S)') return { columns: ['S'], rows: [[T(state.now)]] };
-    if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(1)]] };
+    if (q === 'ew:asking(entity(200), ended: E)') return { columns: ['E'], rows: [[I(o.over ? 9 : -1)]] };
+    if (q === 'ew:through_eyes(entity(200), X)') return { columns: ['X'], rows: o.eyes ? [[E(1)]] : [] };
+    if (q === 'ew:knows_as(entity(1), Y, name: N)') return { columns: ['Y', 'N'], rows: [[E(2), T('A man in a wet coat')]] };
+    if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(o.whole ? 100 : 1)]] };
     if (q === 'ew:builds(C), C == entity(100)') return { columns: ['C'], rows: o.builds ? [[E(100)]] : [] };
     if (q.startsWith('ew:makes_picture(entity(100)')) return { columns: ['F', 'S', 'W', 'H'], rows: o.makes ? [o.makes] : [] };
     if (q.startsWith('ew:asks_seat')) return { columns: ['P'], rows: [[E(50)]] };
@@ -34,8 +37,9 @@ function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: n
   };
   const engine: CallHost['engine'] = {
     query: async (q) => { const a = answer(q); if (!a) throw new Error(`no such kind in ${q}`); return a; },
-    request: async (c) => { const all = c as Command[]; state.writes.push(all); for (const x of all) if (x.op === 'set' && x.field === 'state') { const s = (x.value as { v: string }).v; state.now = s === 'given' ? 'done' : s === 'unanswered' ? 'failed' : s; } },
+    request: async (c) => { const all = c as Command[]; state.writes.push(all); for (const x of all) if (x.op === 'set' && x.field === 'state') { const s = (x.value as { v: string }).v; state.now = s === 'given' ? 'done' : s === 'unanswered' || s === 'refused' ? 'failed' : s; } else if (x.op === 'set' && x.field === 'filed') state.filed = true; },
     setup: async (s) => void state.setups.push(s),
+    describe: async (kinds) => ({ kinds: kinds.map((id) => ({ id, class: id === 'ew:wished' ? 'relationship' : 'component', description: 'Something.', fields: id === 'ew:wish' ? [{ name: 'lacks', type: 'text', description: 'What there is none of.', required: true }] : [] })) }),
   };
   const filed = () => state.writes.flat().filter((c) => c.op === 'spawn').map((c) => (c.then as Command[]).map((x) => (x.op === 'insert' ? Object.fromEntries((x.fields as [string, { v: unknown }][]).map(([k, v]) => [k, v.v])) : [x.kind, x.to])));
   return { engine, state, filed };
@@ -73,7 +77,7 @@ describe('the calls of a Reality', () => {
     expect(r.filed()).toEqual([[{ part: 'file', item: 0, field: '', text: 'media/200.png' }, ['ew:reply_to', 200]]]);
     const not = reality({ makes: [T('sound'), T(''), I(0), I(0)], parts: [file] }); let n = 0;
     await host(not, async () => { n++; throw Object.assign(new Error('Nothing here makes sounds.'), { code: 'cannot' }); }).settled();
-    expect(n).toBe(1); expect(not.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'state', value: T('unanswered') });
+    expect(n).toBe(1); expect(not.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'state', value: T('refused') });
   });
   it('asks for a number without bounds as one, and for nothing that could not be named now', async () => {
     const part = (id: number, name: string, form: string, among: string, needed: boolean, high: unknown = NONE) => [E(id), E(100), T(name), T(''), T('It.'), T(form), T(among), L(), NONE, high, B(needed), I(0), I(1)];
@@ -100,11 +104,36 @@ describe('the calls of a Reality', () => {
     expect(n).toBe(1);
   });
   it('lets the model put questions first', async () => {
-    const r = reality({ looks: 1 }), seen: string[] = [];
+    const r = reality({ looks: 2 }), seen: string[] = [];
     await host(r, async (a) => { seen.push(a.messages.at(-1)!.content); return { text: a.messages.length === 1 ? '{"look": ["ew:age(X, V)", "ew:none(X)"]}' : '{"says": "He is a child."}', model: 'm' }; }).settled();
     expect(seen[1]).toContain('X: Ivo (#2), V: 21');
     expect(seen[1]).toContain('could not be answered: no such kind');
     expect(r.filed()).toHaveLength(1);
+  });
+  it('counts its questions one by one, and lets it put no more than it may', async () => {
+    const r = reality({ looks: 3 }), seen: string[] = [];
+    await host(r, async (a) => { seen.push(a.messages.at(-1)!.content); return { text: a.messages.length < 7 ? '{"look": ["ew:age(X, V)", "ew:age(X, V)"]}' : '{"says": "Well."}', model: 'm' }; }).settled();
+    expect(seen.map((s) => [s.split('ew:age(').length - 1, /You can put 1 more\.|Answer now\./.exec(s)?.[0]])).toEqual([[0, 'Answer now.'], [2, 'You can put 1 more.'], [1, 'Answer now.']]);
+  });
+  it('is about nobody where it is about the whole, and shows a name as whoever looks knows it', async () => {
+    let system = ''; const answer = async (a: ModelAsk) => { system = a.system; return { text: '{"says": "No."}', model: 'm' }; };
+    await host(reality({ whole: true }), answer).settled(); expect(system).not.toContain('It is about');
+    await host(reality({ eyes: true }), answer).settled();
+    expect(system).toContain('- A man in a wet coat (#2), last seen'); expect(system).toContain('the number of one of these: A man in a wet coat (#2); a wolf (#3)'); expect(system).not.toContain('Ivo');
+  });
+  it('makes nothing of an answer to what is over by then', async () => {
+    const r = reality({ over: true }); await host(r, async () => { r.state.now = 'failed'; return { text: '{"says": "Late."}', model: 'm', units: 2 }; }).settled();
+    expect([r.filed(), r.state.now]).toEqual([[], 'failed']); expect(r.state.writes.at(-1)).toEqual([{ op: 'add', entity: 200, kind: 'ew:asking', field: 'cost', value: F(2) }]);
+  });
+  it('says what the kinds hold that may be filed, leaves out what may not, and files once', async () => {
+    const r = reality({ mayFile: ['ew:wish', 'ew:wished'] }), asked: string[] = [], file = { things: [{ id: 'w', components: { 'ew:wish': { lacks: 'a tax' }, 'ew:level': {} } }], links: [{ kind: 'ew:wished', from: '#1', to: 'w' }, { kind: 'ew:at', from: 'w', to: '#7' }] };
+    const runner = host(r, async (a) => { asked.push(a.system); return { text: JSON.stringify({ says: 'So be it.', file }), model: 'm' }; });
+    await runner.settled();
+    expect(asked[0]).toContain('of these kinds alone:\n- ew:wish: Something.\n  - lacks: text. What there is none of. It has to be given.\n- ew:wished (a link): Something.');
+    expect(r.state.setups).toEqual([{ things: [{ id: 'w', components: { 'ew:wish': { lacks: 'a tax' } } }], links: [{ kind: 'ew:wished', from: '#1', to: 'w' }] }]);
+    expect(r.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'why', value: T('It may not file ew:level, ew:at.') });
+    r.state.now = 'waiting'; await runner.settled();
+    expect(r.state.setups).toHaveLength(1); expect(asked[1]).not.toContain('may hold things and links');
   });
   it('files things of the kinds that it may file, and no others', async () => {
     for (const [kind, n] of [['ew:event', 1], ['ew:level', 0]] as const) {

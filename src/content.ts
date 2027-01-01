@@ -132,6 +132,6 @@ export function contentSetup(content: Content, put: PutIn): { things: unknown[];
   const fastened = [...ends].map(([e, names]) => ({ kind: FASTENED, from: at, to: `#${e}`, fields: { end: names.join(', ') } }));
   return {
     things: [...record, ...content.things.map((t) => ({ id: t.id, components: Object.fromEntries(Object.entries(t.components).map(([k, c]) => [k, fields(c)])) }))],
-    links: [...links, ...fastened, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: at, fields: { key: t.id } }))],
+    links: [...links, ...fastened, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: at, fields: { local: t.id } }))],
   };
 }
