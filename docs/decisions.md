@@ -30,6 +30,14 @@
 
 **Alternatives.** Undoing the putting-in, which would take back everything that happened since. Overwriting with the later version, which would take from a person what they had lived through.
 
+## 2027-01-01: contract 1.22, a page can ask who is playing
+
+**Decision.** `person.who` answers with `{ id, name? }`. `id` is a word that the host makes for this person in this Reality: the same on every device and after every pause, another one in every other Reality, and no account id. `name` is what the others at the table see. A host that cannot say refuses, and the page's own `person()` gives null there and from an older host.
+
+**Rationale.** Command-center #575: who sits in a seat is kept in the Reality (`ew:participant.holder`), so that somebody who comes back has their seat again, with what they left open and what they have read. A page could only make up a key and keep it in its own preferences, which another device does not have.
+
+**Alternatives.** The account id, which would let two Realities' makers find out that one person plays in both. The name alone, which a person can change.
+
 ## 2027-01-01: 1.21, modules that bring content, and slots of any pack
 
 **Decision.** A module may bring content, with code or without: `content.json`, and more files under `content/`, hold things and links under names of their own, and the open ends by which they are fastened to what is there (`readContent`, `contentSetup`). It is put in as one setup, each thing linked to a record of the module. A slot may carry a version (`gives: [{ name, version }]`), and a module then fills it in any pack by name and version, with no giver. The host finds who fills a slot and keeps what the person chose (`modules.fillers`, `modules.choose`), a module's change can be made in its own name (`engine.request` with `as`), and the text of an answer to a call that stands in the Reality reaches the page as it is written (`call.said`).

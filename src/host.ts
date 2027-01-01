@@ -7,7 +7,7 @@
  * themselves are enforced by the engine on the folder's requester; the bridge refuses early what
  * no grant could allow, so a page learns at once that it asked for something it never declared.
  */
-import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type TunnelAbout, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type Filler, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { agentProjection, FolderMessage, HOST_CONTRACT, HostMessage, PROTOCOL_VERSION, speaks, type AgentDecision, type TunnelAbout, type CopyRecord, type Display, type FolderType, type FrameInsets, type Hello, type Filler, type Person, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { Manifest } from './manifest.js';
 import type { FolderContract } from './contract.js';
 import { EngineRefusal, type EnginePort, type Rows } from './engine.js';
@@ -37,6 +37,11 @@ export interface HostHandlers {
    * and the Reality's own with the pack tunnel whose reach each runs with.
    */
   tunnelDescribe?(): Promise<TunnelDescription[]>;
+  /**
+   * Who the person at this page is (1.22; command-center #575): a word that is the same for them in this Reality on every
+   * device and after every pause, and says nothing of them elsewhere, and the name that the others at the table see.
+   */
+  person?(): Promise<Person>;
   /** The modules of the Reality that fill the page's slots, each slot's in the order the person chose (1.21; command-center #575). */
   fillers?(): Promise<Filler[]>;
   /** What the person chose for a slot: these, in this order, and none of the others. */
@@ -314,6 +319,9 @@ export class HostBridge {
         const talkable = this.talkable();
         return { tunnels: (await h.tunnelDescribe()).filter((t) => talkable.includes(t.name)) };
       }
+      case 'person.who':
+        if (!h.person) return missing('a way to say who is playing');
+        return { person: await h.person() };
       case 'modules.fillers':
         if (!h.fillers) return missing('a way to find its modules');
         return { fillers: await h.fillers() };

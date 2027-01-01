@@ -63,8 +63,9 @@ describe('a slot of any pack', () => {
   it('is found by the host, in the order the person chose, and a module changes the Reality in its own name', async () => {
     const map: Filler = { slot: 'map', version: 1, item: '@mercerpress/globe', label: 'the globe', description: '', module: '/uses/@mercerpress/globe/module.js', folder: '/uses/@mercerpress/globe/' };
     const chosen: unknown[] = [], asked: unknown[] = [];
-    const { page, bridge } = await host({ fillers: async () => [map], chooseFillers: async (s, i) => void chosen.push([s, i]), engineOf: async (item) => (item === map.item ? { request: async (r: unknown) => (asked.push(r), { done: true }) } : undefined) as never });
+    const { page, bridge } = await host({ person: async () => ({ id: 'p7', name: 'reader' }), fillers: async () => [map], chooseFillers: async (s, i) => void chosen.push([s, i]), engineOf: async (item) => (item === map.item ? { request: async (r: unknown) => (asked.push(r), { done: true }) } : undefined) as never });
     expect(await page.fillers()).toEqual([map]);
+    expect(await page.person()).toEqual({ id: 'p7', name: 'reader' });
     await page.chooseFillers('map', [map.item]); expect(chosen).toEqual([['map', [map.item]]]);
     await page.request({ commands: [{ op: 'despawn', entity: 3 }] } as never, map.item); expect(asked).toHaveLength(1);
     await expect(page.request({ commands: [{ op: 'despawn', entity: 3 }] } as never, '@x/other')).rejects.toThrow('no module of this Reality');
@@ -75,6 +76,7 @@ describe('a slot of any pack', () => {
   it('asks nothing of a host that has no such answer', async () => {
     const { page } = await host({});
     await expect(page.fillers()).rejects.toThrow();
+    expect(await page.person()).toBeNull();
   });
 });
 

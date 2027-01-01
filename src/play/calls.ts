@@ -204,9 +204,9 @@ function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>
     const form = p.form === 'number' ? `a number${p.low !== null && p.high !== null ? ` from ${p.low} to ${p.high}` : p.low !== null ? `, at least ${p.low}` : p.high !== null ? `, at most ${p.high}` : ''}`
       : p.form === 'yes' ? 'true or false'
       : p.form === 'choice' ? `one of: ${p.choices.join(', ')}`
-      : p.form === 'thing' ? (c ? (c.length ? `the number of one of these: ${c.join('; ')}` : 'nothing can be named here now; leave it out') : 'the number of a thing that is shown, such as "#12"')
+      : p.form === 'thing' ? (c ? (c.length ? `the number of one of these: ${c.join('; ')}` : 'nothing can be named here now; leave it out') : 'the number of a thing')
       : 'text';
-    return `${form}. ${p.means}${p.needed ? '' : ' It can be left out.'}`;
+    return `${form}${p.needed ? '' : ', or nothing'}. ${p.means}`;
   };
   const lines: string[] = [], example: string[] = [];
   for (const name of new Set(parts.map((p) => p.name))) {
@@ -216,7 +216,8 @@ function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>
     lines.push(`- "${name}": a list of ${least ? `${least} to ${most}` : `at most ${most}, or an empty one`}. Each holds:`, ...of.map((p) => `  - "${p.field}": ${what(p)}`));
     example.push(`"${name}": [{${of.map((p) => `"${p.field}": ...`).join(', ')}}]`);
   }
-  return `Answer with one JSON object and nothing else, in this form: {${example.join(', ')}}\n${lines.join('\n')}`;
+  const said = [parts.some((p) => !p.needed) ? 'What says "or nothing" can be left out.' : '', parts.some((p) => p.form === 'thing') ? 'The number of a thing is one that is shown, such as "#12".' : ''].filter(Boolean).join(' ');
+  return `Answer with one JSON object and nothing else, in this form: {${example.join(', ')}}\n${said ? `${said}\n` : ''}${lines.join('\n')}`;
 }
 
 interface Kept { started: number; failed: number; until: number }
@@ -463,7 +464,8 @@ export class CallRunner {
       const body = s.lines.join('\n- ');
       return `## ${s.title || 'Shown'}\n- ${body.length > MOST_CHARS ? `${body.slice(0, MOST_CHARS)}...` : body}${s.left ? `\n- and ${s.left} more that are not shown` : ''}`;
     });
-    const none = sections.filter((s) => !s.lines.length && s.asked && s.title).map((s) => s.title);
+    const full = new Set(sections.filter((s) => s.lines.length).map((s) => s.title));
+    const none = [...new Set(sections.filter((s) => !s.lines.length && s.asked && s.title && !full.has(s.title)).map((s) => s.title))];
     // What makes a file is given the words of the call and what is shown with it, and nothing of how an answer is written.
     const system = makes ? [r.asks, makes.style, ...sections.filter((s) => s.lines.length).map((s) => `${s.title ? `${s.title}: ` : ''}${s.lines.join(' ')}`.slice(0, MOST_CHARS))].filter(Boolean).join('\n') : [
       'You answer one question for a simulation. What is shown below is all that is known of it here, and nothing else is so. A thing is written with its name and its number, as in Mara (#12). Where you are to name one, give its number. In a text, write its name alone.',

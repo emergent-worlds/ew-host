@@ -3,7 +3,7 @@
  * through it, the engine. `connectHost` waits for the host's hello and returns a connection
  * whose methods are the protocol's requests (`protocol.ts`).
  */
-import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type Filler, type TunnelAbout, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
+import { HOST_CONTRACT, HostMessage, hostSpeaks, PROTOCOL_VERSION, STATUS_LINE_MAX, type AgentDecision, type AgentProjection, type CopyRecord, type Display, type Filler, type Person, type TunnelAbout, type FolderMessage, type FrameInsets, type Hello, type TunnelDescription, type TunnelTurn } from './protocol.js';
 import type { EngineRequest, ForecastAsk, QueryResult, Value } from './engine.js';
 import { refusalError } from './refusal.js';
 import type { Transport } from './transport.js';
@@ -50,6 +50,11 @@ export interface HostConnection {
    * connection refuses there with why.
    */
   describeTunnels(): Promise<TunnelDescription[]>;
+  /**
+   * Who the person at this page is, to this Reality alone (1.22): `id` stays the same on every device and after every
+   * pause, so that a seat they left is theirs when they come back. Null from a host that cannot say.
+   */
+  person(): Promise<Person | null>;
   /** The modules that fill the page's slots, each slot's in the person's order (1.21). None from a host before it. */
   fillers(): Promise<Filler[]>;
   /** Keeps what the person chose for a slot: these modules, in this order, and none of the others (1.21). */
@@ -248,6 +253,7 @@ export function connectHost(transport: Transport, timeoutMs = 30_000): Promise<H
           if (!hostSpeaks(h, '1.13')) throw new Error('this App cannot describe its tunnels; update it to see their models');
           return ((await call({ type: 'tunnel.describe' })) as { tunnels?: TunnelDescription[] } | undefined)?.tunnels ?? [];
         },
+        person: async () => (hostSpeaks(h, '1.22') ? ((await call({ type: 'person.who' }).catch(() => undefined)) as { person?: Person } | undefined)?.person ?? null : null),
         fillers: async () => (hostSpeaks(h, '1.21') ? ((await call({ type: 'modules.fillers' })) as { fillers?: Filler[] } | undefined)?.fillers ?? [] : []),
         chooseFillers: async (slot, items) => void (await call({ type: 'modules.choose', slot, items })),
         onSaid: (l) => (listeners.said.add(l), () => void listeners.said.delete(l)),
