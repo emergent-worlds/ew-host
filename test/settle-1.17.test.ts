@@ -90,7 +90,7 @@ describe('1.17: a request that settles', () => {
   it('a page settles through its host and reads the report', async () => {
     const { relay } = fakeEngine();
     const conn = await open(relay);
-    expect(conn.hello.folder.contract).toBe('1.21.0');
+    expect(conn.hello.folder.contract).toBe('1.22.0');
     const r = (await conn.request({ commands: [], whole: false, settle: true })) as { settled: boolean; applied: number };
     expect(r.settled).toBe(true);
   });

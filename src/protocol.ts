@@ -77,13 +77,15 @@ export const Filler = z
   })
   .strict();
 export type Filler = z.infer<typeof Filler>;
+/** The person at a page, as one Reality knows them (1.22). */
+export interface Person { id: string; name?: string }
 
 /**
  * The contract version a host of this package serves a folder on, reported in its hello as `folder.contract` (1.10;
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.21.0';
+export const HOST_CONTRACT = '1.22.0';
 
 /**
  * The one thing of the world a tunnel is asked to speak for in a message (1.19; command-center #894), where one tunnel
@@ -232,6 +234,8 @@ export const FolderMessage = z.discriminatedUnion('type', [
   z.object({ ...req, type: z.literal('app.open'), surface: AppSurface, item: z.string().max(200).optional(), text: z.string().min(1).max(4000).optional() }).strict(),
   /** The tunnels the page may talk to, each with its job, model and route (1.13; command-center #688, stage L). */
   z.object({ ...req, type: z.literal('tunnel.describe') }).strict(),
+  /** Who the person at this page is, to this Reality alone (1.22; command-center #575). */
+  z.object({ ...req, type: z.literal('person.who') }).strict(),
   /** The modules that fill the page's slots, each slot's in the person's order (1.21; command-center #575). */
   z.object({ ...req, type: z.literal('modules.fillers') }).strict(),
   /** What the person chose for one slot: these modules, in this order, and none of the others (1.21). */
