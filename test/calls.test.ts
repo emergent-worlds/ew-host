@@ -74,6 +74,13 @@ describe('the calls of a Reality', () => {
     await host(not, async () => { n++; throw Object.assign(new Error('Nothing here makes sounds.'), { code: 'cannot' }); }).settled();
     expect(n).toBe(1); expect(not.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'state', value: T('unanswered') });
   });
+  it('asks for a number without bounds as one, and for nothing that could not be named now', async () => {
+    const part = (id: number, name: string, form: string, among: string, needed: boolean, high: unknown = NONE) => [E(id), E(100), T(name), T(''), T('It.'), T(form), T(among), L(), NONE, high, B(needed), I(0), I(1)];
+    const r = reality({ parts: [part(301, 'much', 'number', '', true), part(302, 'few', 'number', '', true, F(9)), part(303, 'owes', 'thing', 'ew:debt(Subject, V)', false), part(304, 'whom', 'thing', 'ew:debt(Subject, V)', true)] }); let system = '';
+    await host(r, async (a) => { system = a.system; return { text: '{}', model: 'm' }; }).settled();
+    expect(system).toContain('- "much": a number. It.\n- "few": a number, at most 9. It.\n- "whom": nothing can be named here now; leave it out. It.');
+    expect(system).not.toContain('"owes"');
+  });
   it('asks again only for what was lacking', async () => {
     const r = reality({ lacks: [301] }); let system = '';
     await host(r, async (a) => { system = a.system; return { text: '{"says": "No."}', model: 'm' }; }).settled();

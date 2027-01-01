@@ -37,7 +37,7 @@ export interface TurnHost {
   log?(line: string): void;
 }
 
-const inner = (x: unknown): unknown => { const v = x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x; return Array.isArray(v) ? v.map(inner) : v; };
+const inner = (x: unknown): unknown => { if (x && typeof x === 'object' && (x as { t?: unknown }).t === 'nothing') return null; const v = x && typeof x === 'object' && 'v' in x ? (x as { v: unknown }).v : x; return Array.isArray(v) ? v.map(inner) : v; };
 const WAKES = 'ew:wake(W, tunnel: T, every: E, seconds: S, on_change: Q, gives: G, brief: B, on: O, holds: H, last: L, seen: N)';
 
 /**
