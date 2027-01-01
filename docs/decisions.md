@@ -1,5 +1,11 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.25, a call by which something is built
+
+**Decision.** A call that carries `ew:builds` is put with `builds`, and whoever answers it has to have the engine's own means: an assistant that holds its seat, or an agent with tools. Where there is neither, it is refused with `cannot`, and the wish that it was about stays.
+
+**Rationale.** Command-center #575, and the founder on 2027-01-01: new kinds of things have to be able to come up as time goes on. A model that is only asked would say that it had made one.
+
 ## 2027-01-01: 1.24, a call that is answered with a file
 
 **Decision.** A call that carries `ew:makes_picture` is put with what is to be made (`ModelAsk.makes`: an image, a sound or a voice, its style and size), and with the words of the call and what it shows alone. Whoever answers puts the file into the Reality and gives its path as the part `file`. A refusal with the code `cannot` says that nobody here could ever answer such a call, and it is not asked again.
