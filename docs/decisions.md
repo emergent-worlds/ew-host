@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.23, looks ahead that stand in the Reality
+
+**Decision.** `play/forecasts.ts` holds `ForecastRunner`, which carries out the looks ahead that a Reality keeps as data (structure `ew:forecast`): it runs as many copies as are asked for, with what is to be different and without, reads each with one question that is always the same, files each as it came out, and says how far it got or why it could not. It runs with no page open, one look ahead at a time, and never one twice.
+
+**Rationale.** Command-center #575. What is likely to come was told by the earlier page, which counted the copies itself and knew what it was asking. A Reality can now ask, and whoever is in it can be told, with any pack or none.
+
+**Alternatives.** Running one again that was broken off: part of its copies may be filed already, and they would be counted twice.
+
 ## 2027-01-01: 1.22, what becomes of a module's content in a Reality
 
 **Decision.** `content-life.ts` says what stands of each module (`modulesStanding`), what taking one out would take and what the rest of the Reality has come to hold on to of it (`takingOut`, `takeOut`), and what a later version brings (`renewing`): a value that is still as the module had it takes the new one, one that the Reality has changed stays and is told of, and what the later version no longer holds stays until a person says otherwise. `contentFrom` makes a module's content out of a part of a Reality; what it is tied to outside becomes an open end. A moment in content is written from the time it is put in (`@now-15768000`). The record of a module is linked to what its open ends were fastened to (`ew:fastened_to`).
