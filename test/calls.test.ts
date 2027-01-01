@@ -46,7 +46,7 @@ describe('the calls of a Reality', () => {
     const runner = host(r, async (a) => { asked.push(a); return { text: 'Here:\n```json\n{"says": "Six pennies.", "deeds": [{"what": "Take", "to": "#2"}, {"what": "give", "to": "the wolf king"}, {"what": "take", "to": 3}]}\n```', model: 'm', units: 2.5 }; });
     await runner.settled();
     expect(asked).toHaveLength(1);
-    expect(asked[0]).toMatchObject({ name: 'Speaks', mind: 'careful', words: 'Ivo: "Across, now."', seat: { id: 50, name: 'Mara’s voice' }, messages: [{ role: 'user', content: 'Ivo: "Across, now."' }] });
+    expect(asked[0]).toMatchObject({ name: 'Speaks', mind: 'careful', words: 'Ivo: "Across, now."', about: { id: 1, name: 'Mara' }, seat: { id: 50, name: 'Mara’s voice' }, messages: [{ role: 'user', content: 'Ivo: "Across, now."' }] });
     expect(asked[0]!.system).toContain('What do they say?');
     expect(asked[0]!.system).toContain('It is about Mara (#1).');
     expect(asked[0]!.system).toContain('## Who is there\n- Ivo (#2), last seen 24 hours ago\n- and 1 more that are not shown');
