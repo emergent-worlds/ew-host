@@ -38,7 +38,7 @@ const Call = z.discriminatedUnion('call', [
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('unsubscribe'), args: z.object({ sub: z.string().min(1).max(100) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('save'), args: z.object({ reason: z.string().min(1).max(200) }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('write'), args: z.object({ path: WritablePath, data: z.string().max(Math.ceil(WRITE_MAX / 3) * 4).regex(/^[A-Za-z0-9+/]*={0,2}$/) }) }),
-  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('label'), args: z.object({ text: z.string().min(2).max(1024 * 1024) }) }),
+  z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('label'), args: z.object({ text: z.string().min(2).max(1024 * 1024).optional() }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('remove'), args: z.object({ path: WritablePath }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('status'), args: z.object({ line: z.string().max(140), day: z.number().int().nonnegative().optional() }) }),
   z.object({ ew: z.literal(2), id: z.number().int().nonnegative(), call: z.literal('raw'), args: z.object({ method: z.enum(['GET', 'POST', 'DELETE']), path: z.string().regex(/^\/api\/[A-Za-z0-9/_.?=&%-]*$/).max(2000).refine((p) => !p.includes('..')), body: z.string().max(4 * 1024 * 1024).optional(), as: z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(64).optional() }) }),
@@ -87,6 +87,8 @@ export interface ServeOptions {
    * put in or taken out. Whoever answers holds it to `labelChange`. Absent, it is refused.
    */
   label?(text: string): Promise<void>;
+  /** The running Reality's label as it stands, with what was put in or taken out since it was opened, by whoever it was (1.33). */
+  readLabel?(): Promise<string>;
   /**
    * Removes a file from the running Reality's folder, so its next save leaves it out, for the host's connection (1.7):
    * the agent's change to the Reality's own files, or its undo. Absent, remove calls are refused.
@@ -159,6 +161,11 @@ export function serveEngine(transport: Transport, engine: EnginePort, options: S
           break;
         }
         case 'label':
+          if (m.args.text === undefined) {
+            if (!options.readLabel) throw new Error('this connection does not read the running Reality’s label');
+            result = { text: await options.readLabel() };
+            break;
+          }
           if (!options.label) throw new Error('this connection does not change what the Reality uses');
           await options.label(m.args.text);
           result = { written: 'manifest.json' };
@@ -200,6 +207,8 @@ export interface SocketEngine extends EnginePort {
   write?(path: string, data: Uint8Array): Promise<void>;
   /** Writes the running Reality's label, in which only what it uses may be another (1.32); kept with its next save. */
   label?(text: string): Promise<void>;
+  /** The running Reality's label as it stands now, whoever changed it last (1.33). A server before refuses. */
+  readLabel?(): Promise<string>;
   /** Removes a file from the running Reality's folder, left out of its next save (1.7); absent where the engine runs no server. */
   remove?(path: string): Promise<void>;
   /** Gives the session the Reality's status line and the day it reached (1.12), which its heartbeat reports to the platform. */
@@ -266,6 +275,7 @@ export function socketEngine(transport: Transport, timeoutMs = 30_000): SocketEn
       await call('write', { path, data: btoa(text) });
     },
     label: async (text) => void (await call('label', { text })),
+    readLabel: async () => ((await call('label', {})) as { text: string }).text,
     remove: async (path) => void (await call('remove', { path })),
     status: async (line, day) => void (await call('status', { line: line.slice(0, 140), ...(day !== undefined && Number.isSafeInteger(day) && day >= 0 ? { day } : {}) })),
     raw: (c) => call(c.module === undefined ? 'raw' : 'module', { method: c.method, path: c.path, ...(c.body === undefined ? {} : { body: c.body }), ...(c.module !== undefined ? { module: c.module } : c.as === undefined ? {} : { as: c.as }) }) as Promise<RawReply>,

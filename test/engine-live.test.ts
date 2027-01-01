@@ -177,8 +177,9 @@ describe.skipIf(!run)('contract 1.0 on a running engine 2', () => {
 
   it('takes a change of what the Reality uses for the host\'s connection only, and a call in a module\'s own name (1.32)', async () => {
     const [appSide, serverSide] = pairedTransports(), got: unknown[] = [];
-    const stop = serveEngine(serverSide, relay, { label: async (text) => void got.push(JSON.parse(text)), raw: async (c) => { got.push(c.module ?? c.as ?? null); return { status: 200, body: '{}' }; } });
+    const stop = serveEngine(serverSide, relay, { readLabel: async () => '{"uses":{"a":"^1"}}', label: async (text) => void got.push(JSON.parse(text)), raw: async (c) => { got.push(c.module ?? c.as ?? null); return { status: 200, body: '{}' }; } });
     const host = socketEngine(appSide);
+    expect(await host.readLabel!()).toBe('{"uses":{"a":"^1"}}');
     await host.label!('{"uses":{}}');
     await host.raw({ method: 'POST', path: '/api/query', body: '{}', module: 'icons' });
     expect(got).toEqual([{ uses: {} }, 'icons']);
