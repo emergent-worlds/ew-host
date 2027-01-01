@@ -7,7 +7,7 @@ const L = (...v: string[]) => ({ t: 'list', v: v.map(T) }), NONE = { t: 'nothing
 type Command = Record<string, unknown>;
 
 /** A Reality with one call (100) about Mara (1), one asking (200), and the answers that its queries would get. */
-function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean; makes?: unknown[] } = {}) {
+function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: number[]; mayFile?: string[]; parts?: unknown[][]; orphan?: boolean; makes?: unknown[]; builds?: boolean } = {}) {
   const state = { now: o.orphan ? 'asked' : 'waiting', writes: [] as Command[][], setups: [] as unknown[] };
   const parts = o.parts ?? [[E(301), E(100), T('says'), T(''), T('Their words.'), T('text'), T(''), L(), NONE, NONE, B(true), I(0), I(8)], [E(302), E(100), T('deeds'), T('what'), T('The deed.'), T('choice'), T(''), L('take', 'give'), NONE, NONE, B(true), I(0), I(2)], [E(303), E(100), T('deeds'), T('to'), T('To whom.'), T('thing'), T('ew:at(X, P), ew:at(Subject, P)'), L(), NONE, NONE, B(true), I(0), I(2)]];
   const answer = (q: string): { columns: string[]; rows: unknown[][] } | undefined => {
@@ -15,6 +15,7 @@ function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: n
     if (q.startsWith('ew:asking(A, state: "waiting", ready: true')) return { columns: ['A', 'W', 'T', 'C', 'Q', 'M', 'O', 'R', 'L', 'B', 'N', 'F', 'H'], rows: state.now === 'waiting' ? [[E(200), T(o.words ?? ''), I(0), E(100), T('What do they say?'), T('careful'), I(0), I(0), I(o.looks ?? 0), B(false), I(0), L(...(o.mayFile ?? [])), B(!!o.waits)]] : [] };
     if (q === 'ew:asking(entity(200), state: S)') return { columns: ['S'], rows: [[T(state.now)]] };
     if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(1)]] };
+    if (q === 'ew:builds(C), C == entity(100)') return { columns: ['C'], rows: o.builds ? [[E(100)]] : [] };
     if (q.startsWith('ew:makes_picture(entity(100)')) return { columns: ['F', 'S', 'W', 'H'], rows: o.makes ? [o.makes] : [] };
     if (q.startsWith('ew:asks_seat')) return { columns: ['P'], rows: [[E(50)]] };
     if (q.startsWith('ew:asked_because')) return { columns: ['A', 'E'], rows: [] };
@@ -80,6 +81,12 @@ describe('the calls of a Reality', () => {
     await host(r, async (a) => { system = a.system; return { text: '{}', model: 'm' }; }).settled();
     expect(system).toContain('- "much": a number. It.\n- "few": a number, at most 9. It.\n- "whom": nothing can be named here now; leave it out. It.');
     expect(system).not.toContain('"owes"');
+  });
+  it('says where something is to be built, which no model can do by itself', async () => {
+    const r = reality({ builds: true }), asked: ModelAsk[] = [];
+    await host(r, async (a) => { asked.push(a); throw Object.assign(new Error('Nobody here can build.'), { code: 'cannot' }); }).settled();
+    expect(asked).toHaveLength(1); expect(asked[0]!.builds).toBe(true);
+    expect(r.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'why', value: T('Nobody here can build.') });
   });
   it('asks again only for what was lacking', async () => {
     const r = reality({ lacks: [301] }); let system = '';

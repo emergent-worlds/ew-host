@@ -39,6 +39,12 @@ export interface ModelAsk {
   seat?: { id: number; name: string };
   /** What is to be made, where the answer is a file and no text. `system` is then the whole of what it is made from. */
   makes?: Makes;
+  /**
+   * Something is to be built into the Reality (`ew:builds`): kinds, rules or rows that it lacks. Only whoever can change the
+   * engine can answer, an assistant that holds the seat or an agent with the engine's tools, and never a model by itself,
+   * which could only say that it had. Where there is neither, `answer` rejects with `cannot`.
+   */
+  builds?: boolean;
   asking: number;
   signal: AbortSignal;
   /** The answer as far as it has come. */
@@ -283,11 +289,11 @@ export class CallRunner {
       const q = await this.question(r);
       let units = 0, model = '', object: Record<string, unknown> | null = null;
       const messages: ModelAsk['messages'] = [{ role: 'user', content: r.words || 'Answer now.' }];
-      const first = q.makes ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
+      const first = q.makes || q.builds ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
       for (let looked = 0; ; looked++) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
-          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}), ...(q.makes ? { makes: q.makes } : {}),
+          ...(r.words && messages.length === 1 ? { words: r.words } : {}), ...(q.about ? { about: q.about } : {}), ...(q.seat ? { seat: q.seat } : {}), ...(q.makes ? { makes: q.makes } : {}), ...(q.builds ? { builds: true } : {}),
           ...(first && this.host.said ? { onText: (t) => { const s = textSoFar(t, first); if (s && !signal.aborted) this.host.said!(r.asking, first, s.text, false); } } : {}),
         };
         const says = await this.host.answer(ask);
@@ -359,14 +365,15 @@ export class CallRunner {
   }
 
   /** Everything that is put before whoever answers. */
-  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; makes?: Makes; find(part: Part, said: unknown): number | undefined }> {
+  private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; makes?: Makes; builds?: boolean; find(part: Part, said: unknown): number | undefined }> {
     const a = r.asking, c = r.call;
-    const [about, seats, causes, showsRows, partRows, lacking, clock, titled, making, before] = await Promise.all([
+    const [about, seats, causes, showsRows, partRows, lacking, clock, titled, making, building, before] = await Promise.all([
       this.ask(`ew:asks_about(entity(${a}), X)`), this.ask(`ew:asks_seat(entity(${a}), P)`), this.ask(`ew:asked_because(entity(${a}), E)`),
       this.ask(`ew:shows_for(S, entity(${c})), ew:call_shows(S, title: T, ask: Q, says: W, order: O, most: M)`),
       this.ask(`ew:part_for(P, entity(${c})), ew:call_part(P, name: N, field: F, means: M, form: K, among: Q, choices: L, low: Lo, high: Hi, needed: D, least: Le, most: Mo)`),
       this.ask(`ew:asking_lacks(entity(${a}), P)`), this.ask('engine:clock(C, now: N)'), this.ask(`ew:metadata(entity(${c}), name: N)`),
       this.ask(`ew:makes_picture(entity(${c}), form: F, style: S, wide: W, high: H)`),
+      this.ask(`ew:builds(C), C == entity(${c})`),
       r.remembers > 0 ? this.ask(`ew:asks_about(entity(${a}), X), ew:asks_about(B, X), ew:asking_of(B, entity(${c})), ew:asking(B, state: "done", ended: T, words: W)`) : Promise.resolve({ rows: [] as Row[], raw: null }),
     ]);
     const now = num(clock.rows[0]?.N), subject = about.rows[0] ? num(about.rows[0].X) : c, seat = seats.rows[0] ? num(seats.rows[0].P) : undefined;
@@ -438,7 +445,7 @@ export class CallRunner {
     const byName = new Map<string, number>();
     for (const [e, n] of known) { const w = n.toLowerCase(); if (!byName.has(w)) byName.set(w, e); }
     return {
-      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(makes ? { makes } : {}), ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
+      name: str(titled.rows[0]?.N) || 'call', system, parts, ...(makes ? { makes } : {}), ...(building.rows.length ? { builds: true } : {}), ...(subject !== c ? { about: { id: subject, name: known.get(subject) ?? `#${subject}` } } : {}), ...(seat !== undefined ? { seat: { id: seat, name: known.get(seat) ?? `#${seat}` } } : {}),
       find: (p, said) => {
         const t = typeof said === 'object' && said !== null ? str((said as { name?: unknown }).name) || String((said as { id?: unknown }).id ?? '') : String(said).trim();
         const n = /^#?(\d+)$/.exec(t) ?? /#(\d+)/.exec(t), e = n ? Number(n[1]) : byName.get(t.toLowerCase());
