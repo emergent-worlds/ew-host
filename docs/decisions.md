@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: calls to a model that stand in the Reality
+
+**Decision.** `play/calls.ts` holds `CallRunner`, which carries out the calls that a Reality keeps as data (structure `ew:call`): it takes up what is ready, puts the call's own questions to the engine and its words before a model or whoever holds the seat, and files the answer as its parts. It knows the kinds of `ew:call` and `ew:briefing` alone. The Reality's own rules decide when a call is made and what becomes of an answer. It runs with no page open, and needs no pack.
+
+**Rationale.** Command-center #575, and the founder on 2027-01-01: calls to a model are an option that a structure gives, and a Reality without a page has to be able to have them. Until now a call was declared in a pack's contract, its words lay in the pack's folder, and the model filed requests under grants. A Reality without that pack had none, and nothing in the Pleroma told of them.
+
+**Alternatives.** Letting the model file every change itself, as the tunnels of a pack do. It named things that were not there and filed half of a change, and each pack had to write its grants. Here an answer can name only what was shown, and a call that is to do more says so (`may_file`). Tunnels of a contract stay as they are for the Realities that use them.
+
 ## 2026-12-31: a Reality's own chances, and three faults said where they arise
 
 **Decision.** `startFiles` gives each new Reality a seed of its own (`newSeed`, 1,000 or more), unless its start names one. `markOf` names a slot that a module fills and its giver, whose slots were read (`MarkContext.gives`), does not give; `slotsNotGiven` says the same by itself. `readStructure` refuses a default of another type than its field, or outside its field's bounds. The `host.js` a new page is given asks a query once before it subscribes to it, so that a faulty one is refused with its reason.
