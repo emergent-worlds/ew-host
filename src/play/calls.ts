@@ -314,7 +314,7 @@ export class CallRunner {
   }
 
   private async back(r: Ready): Promise<void> {
-    const at = (await this.ask(`ew:asking(A, state: S), A == entity(${r.asking})`)).rows[0];
+    const at = (await this.ask(`ew:asking(entity(${r.asking}), state: S)`)).rows[0];
     if (at?.S === 'asked') await this.write([set(r.asking, 'state', value('text', 'waiting'))]);
   }
 
@@ -343,10 +343,9 @@ export class CallRunner {
   private async names(answers: readonly (TurnAnswer | null)[], more: readonly number[] = []): Promise<Map<number, string>> {
     const ids = new Set(more);
     for (const a of answers) for (const row of a?.rows ?? []) for (const c of row) if (kindOfValue(c) === 'entity') ids.add(Number(inner(c)));
-    const all = [...ids], out = new Map<number, string>();
-    await Promise.all(Array.from({ length: Math.ceil(all.length / 60) }, (_, i) => all.slice(i * 60, i * 60 + 60)).map(async (some) => {
-      for (const r of (await this.ask(`ew:metadata(E, name: N), (${some.map((e) => `E == entity(${e})`).join(' || ')})`)).rows) if (str(r.N)) out.set(num(r.E), str(r.N));
-    }));
+    // One question for each, which the engine answers from that thing alone; one that names many goes through every thing there is.
+    const out = new Map<number, string>();
+    await Promise.all([...ids].slice(0, 2_000).map(async (e) => { const name = str((await this.ask(`ew:metadata(entity(${e}), name: N)`)).rows[0]?.N); if (name) out.set(e, name); }));
     return out;
   }
 
@@ -354,14 +353,14 @@ export class CallRunner {
   private async question(r: Ready): Promise<{ name: string; system: string; parts: Part[]; about?: { id: number; name: string }; seat?: { id: number; name: string }; find(part: Part, said: unknown): number | undefined }> {
     const a = r.asking, c = r.call;
     const [about, seats, causes, showsRows, partRows, lacking, clock, titled, before] = await Promise.all([
-      this.ask(`ew:asks_about(A, X), A == entity(${a})`), this.ask(`ew:asks_seat(A, P), A == entity(${a})`), this.ask(`ew:asked_because(A, E), A == entity(${a})`),
-      this.ask(`ew:shows_for(S, C), C == entity(${c}), ew:call_shows(S, title: T, ask: Q, says: W, order: O, most: M)`),
-      this.ask(`ew:part_for(P, C), C == entity(${c}), ew:call_part(P, name: N, field: F, means: M, form: K, among: Q, choices: L, low: Lo, high: Hi, needed: D, least: Le, most: Mo)`),
-      this.ask(`ew:asking_lacks(A, P), A == entity(${a})`), this.ask('engine:clock(C, now: N)'), this.ask(`ew:metadata(C, name: N), C == entity(${c})`),
-      r.remembers > 0 ? this.ask(`ew:asking_of(B, C), C == entity(${c}), ew:asks_about(A, X), A == entity(${a}), ew:asks_about(B, X), ew:asking(B, state: "done", ended: T, words: W)`) : Promise.resolve({ rows: [] as Row[], raw: null }),
+      this.ask(`ew:asks_about(entity(${a}), X)`), this.ask(`ew:asks_seat(entity(${a}), P)`), this.ask(`ew:asked_because(entity(${a}), E)`),
+      this.ask(`ew:shows_for(S, entity(${c})), ew:call_shows(S, title: T, ask: Q, says: W, order: O, most: M)`),
+      this.ask(`ew:part_for(P, entity(${c})), ew:call_part(P, name: N, field: F, means: M, form: K, among: Q, choices: L, low: Lo, high: Hi, needed: D, least: Le, most: Mo)`),
+      this.ask(`ew:asking_lacks(entity(${a}), P)`), this.ask('engine:clock(C, now: N)'), this.ask(`ew:metadata(entity(${c}), name: N)`),
+      r.remembers > 0 ? this.ask(`ew:asks_about(entity(${a}), X), ew:asks_about(B, X), ew:asking_of(B, entity(${c})), ew:asking(B, state: "done", ended: T, words: W)`) : Promise.resolve({ rows: [] as Row[], raw: null }),
     ]);
     const now = num(clock.rows[0]?.N), subject = about.rows[0] ? num(about.rows[0].X) : c, seat = seats.rows[0] ? num(seats.rows[0].P) : undefined;
-    const played = seat === undefined ? undefined : (await this.ask(`ew:plays(P, B, on: true), P == entity(${seat})`)).rows.map((x) => num(x.B));
+    const played = seat === undefined ? undefined : (await this.ask(`ew:plays(entity(${seat}), B, on: true)`)).rows.map((x) => num(x.B));
     const causeIds = causes.rows.map((x) => num(x.E));
     const binds = (ask: string): string[] => {
       const over: Record<string, number | undefined>[] = [{ Subject: subject, Seat: seat, Asking: a, Played: played?.[0], Cause: causeIds[0] }];
@@ -402,7 +401,7 @@ export class CallRunner {
     }
     const answered = before.rows.sort((x, y) => num(x.T) - num(y.T)).slice(-r.remembers);
     const history = await Promise.all(answered.map(async (x) => {
-      const given = (await this.ask(`ew:reply_to(R, B), B == entity(${num(x.B)}), ew:reply(R, part: P, item: I, field: F, text: T, number: V)`)).rows;
+      const given = (await this.ask(`ew:reply_to(R, entity(${num(x.B)})), ew:reply(R, part: P, item: I, field: F, text: T, number: V)`)).rows;
       return `- ${spanWords(now - num(x.T))} ago${str(x.W) ? `, on "${str(x.W)}"` : ''}: ${given.map((g) => `${str(g.P)}${str(g.F) ? ` ${num(g.I) + 1} ${str(g.F)}` : ''}: ${str(g.T) || String(num(g.V))}`).join('; ')}`;
     }));
     const seen = sections.filter((s) => s.lines.length).map((s) => {
@@ -443,14 +442,14 @@ export class CallRunner {
   private async briefing(seat: number | undefined, played: number | undefined): Promise<{ title: string; says: string; order: number; most: number; ask: string; bound: string[] }[]> {
     const of = seat ?? played;
     if (of === undefined) return [];
-    const ready = async () => (await this.ask(`ew:asks_briefing(P, ready: R), P == entity(${of})`)).rows[0];
+    const ready = async () => (await this.ask(`ew:asks_briefing(entity(${of}), ready: R)`)).rows[0];
     let wakes = await ready(), mine = false;
     if (!wakes) { mine = true; await this.write([{ op: 'insert', entity: of, kind: 'ew:asks_briefing', fields: [] }]).catch(() => undefined); wakes = await ready(); }
     // It is worked out as the request settles. One that a running clock works out comes within a tick or two.
     for (let i = 0; wakes && wakes.R !== true && i < 20; i++) { await new Promise((r) => setTimeout(r, 100)); wakes = await ready(); }
     const [lines, shown] = await Promise.all([
-      this.ask(`ew:uses_briefing(P, B), P == entity(${of}), ew:line_of(L, B), ew:brief_line(L, what: W, order: O, most: M, title: T, ask: Q, says: S)`),
-      this.ask(`ew:is_shown(P, X, what: W, rank: R), P == entity(${of})`),
+      this.ask(`ew:uses_briefing(entity(${of}), B), ew:line_of(L, B), ew:brief_line(L, what: W, order: O, most: M, title: T, ask: Q, says: S)`),
+      this.ask(`ew:is_shown(entity(${of}), X, what: W, rank: R)`),
     ]);
     if (mine) void this.write([{ op: 'remove', entity: of, kind: 'ew:asks_briefing' }]).catch(() => undefined);
     const first = new Set<string>();

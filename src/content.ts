@@ -1,0 +1,122 @@
+/**
+ * What a module brings into a Reality beside or instead of code (command-center #575): things and links that are built out, a
+ * character, a town, a law code, the Earth. `content.json` holds them under names of their own, with the open ends by which
+ * they are fastened to what is there: the land a town lies in. More files of the same form may stand under `content/`.
+ *
+ * It is put in as one setup, whole or not at all. Each thing is linked to a record of the module (`ew:item`, `ew:from_item`),
+ * with the name that it has here, so that it can be found, brought up to a later version, and taken out again.
+ */
+export const CONTENT_FILE = 'content.json';
+const MORE = /^content\/[^/]+\.json$/;
+export const isContentFile = (path: string): boolean => path === CONTENT_FILE || MORE.test(path);
+
+/** Somewhere that a module is fastened to. In links it is named `$name`, and in a field that holds a thing `@$name`. */
+export interface OpenEnd {
+  name: string;
+  /** What belongs here, as a person is asked for it. */
+  says: string;
+  /** A question in the rule language whose first answers are the things that fit. Empty for anything. */
+  fits: string;
+  /** Whether it cannot be put in without. */
+  needed: boolean;
+}
+export interface ContentThing { id: string; components: Record<string, Record<string, unknown>> }
+export interface ContentLink { kind: string; from: string; to: string; fields?: Record<string, unknown>; both_ways?: boolean }
+export interface Content { opens: OpenEnd[]; things: ContentThing[]; links: ContentLink[] }
+/** The most things in one module: more than any town, and no more than an engine takes in one step. */
+export const MOST_THINGS = 50_000;
+
+const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const NAME = /^[a-z][a-z0-9_-]{0,39}$/;
+
+/** Reads a module's content: `content.json` first, then what stands under `content/`, by path. */
+export function readContent(files: ReadonlyMap<string, string | null>): { valid: true; content: Content } | { valid: false; issues: { path: string; message: string }[] } | null {
+  const paths = [...files.keys()].filter(isContentFile).sort((a, b) => (a === CONTENT_FILE ? -1 : b === CONTENT_FILE ? 1 : a < b ? -1 : 1));
+  if (!paths.length) return null;
+  const issues: { path: string; message: string }[] = [], out: Content = { opens: [], things: [], links: [] }, ids = new Map<string, string>();
+  const say = (path: string, message: string) => { if (issues.length < 40) issues.push({ path, message }); };
+  const ends: [string, string, string][] = [];
+  const named = (path: string, at: string, v: unknown): void => {
+    if (typeof v === 'string' && v.startsWith('@')) ends.push([path, at, v.slice(1)]);
+    else if (Array.isArray(v)) v.forEach((x, i) => named(path, `${at}.${i}`, x));
+  };
+  for (const path of paths) {
+    let raw: unknown;
+    try { raw = JSON.parse(files.get(path) ?? ''); } catch (e) { say(path, `it is not JSON: ${(e as Error).message}`); continue; }
+    if (!plain(raw) || (raw.things !== undefined && !Array.isArray(raw.things)) || (raw.links !== undefined && !Array.isArray(raw.links))) { say(path, 'it holds { "opens": [...], "things": [...], "links": [...] }'); continue; }
+    if (raw.opens !== undefined) {
+      if (path !== CONTENT_FILE || !Array.isArray(raw.opens)) say(path, `opens: a list, in ${CONTENT_FILE} alone`);
+      else for (const [i, o] of (raw.opens as unknown[]).entries()) {
+        if (!plain(o) || typeof o.name !== 'string' || !NAME.test(o.name) || typeof o.says !== 'string' || !o.says.trim()) { say(path, `opens.${i}: an open end has a name in lower case and says what belongs there`); continue; }
+        if (out.opens.some((x) => x.name === o.name)) say(path, `opens.${i}: ${o.name} is there twice`);
+        out.opens.push({ name: o.name, says: o.says, fits: typeof o.fits === 'string' ? o.fits : '', needed: o.needed === true });
+      }
+    }
+    for (const [i, t] of ((raw.things ?? []) as unknown[]).entries()) {
+      if (!plain(t) || typeof t.id !== 'string' || !t.id || /^[#$@]/.test(t.id) || (t.components !== undefined && !plain(t.components)) || Object.values((t.components ?? {}) as object).some((c) => !plain(c))) { say(path, `things.${i}: a thing has an id that does not begin with #, $ or @, and components, each with its fields`); continue; }
+      if (ids.has(t.id)) say(path, `things.${i}: ${t.id} is there already, in ${ids.get(t.id)}`);
+      ids.set(t.id, path);
+      const components = (t.components ?? {}) as Record<string, Record<string, unknown>>;
+      for (const [k, c] of Object.entries(components)) for (const [f, v] of Object.entries(c)) named(path, `things.${i}.${k}.${f}`, v);
+      out.things.push({ id: t.id, components });
+    }
+    for (const [i, l] of ((raw.links ?? []) as unknown[]).entries()) {
+      if (!plain(l) || typeof l.kind !== 'string' || typeof l.from !== 'string' || typeof l.to !== 'string' || (l.fields !== undefined && !plain(l.fields))) { say(path, `links.${i}: a link has a kind, from and to`); continue; }
+      ends.push([path, `links.${i}.from`, l.from], [path, `links.${i}.to`, l.to]);
+      for (const [f, v] of Object.entries((l.fields ?? {}) as object)) named(path, `links.${i}.${f}`, v);
+      out.links.push({ kind: l.kind, from: l.from, to: l.to, ...(l.fields ? { fields: l.fields as Record<string, unknown> } : {}), ...(l.both_ways === true ? { both_ways: true } : {}) });
+    }
+  }
+  const opens = new Set(out.opens.map((o) => o.name));
+  for (const [path, at, to] of ends) if (to.startsWith('$') ? !opens.has(to.slice(1)) : !ids.has(to)) say(path, `${at}: there is no ${to.startsWith('$') ? `open end ${to.slice(1)}` : `thing ${to}`} in this module`);
+  if (!out.things.length && !out.links.length && !issues.length) say(CONTENT_FILE, 'it holds no thing and no link');
+  if (out.things.length > MOST_THINGS) say(CONTENT_FILE, `it holds ${out.things.length} things, and at most ${MOST_THINGS} are put in at once`);
+  return issues.length ? { valid: false, issues } : { valid: true, content: out };
+}
+
+/** The kinds that a module's content uses, so that what it needs can be told from what it names. */
+export function kindsIn(content: Content): string[] {
+  return [...new Set([...content.things.flatMap((t) => Object.keys(t.components)), ...content.links.map((l) => l.kind)])].sort();
+}
+
+export interface PutIn {
+  /** Which module it is: recorded with every thing that came from it. */
+  item: { name: string; version: string; author: string; licence?: string };
+  /** What each open end is fastened to, by the numbers of things in the Reality. */
+  filled: Record<string, number>;
+  /** World time in minutes, for the record. */
+  now?: number;
+}
+/** The id of the record of the module in the setup below. */
+export const ITEM_ID = 'the_module';
+
+/**
+ * A module's content as one setup for the engine. An open end that is not needed and not filled takes its links with it, and
+ * a field that would name it is left as its kind has it. Throws where one that is needed is not filled.
+ */
+export function contentSetup(content: Content, put: PutIn): { things: unknown[]; links: unknown[] } {
+  for (const o of content.opens) if (o.needed && put.filled[o.name] === undefined) throw new Error(`${o.name} is not said: ${o.says}`);
+  const taken = new Set(content.things.map((t) => t.id));
+  let id = ITEM_ID;
+  while (taken.has(id)) id += '_';
+  const end = (x: string): string | null => (x.startsWith('$') ? (put.filled[x.slice(1)] === undefined ? null : `#${put.filled[x.slice(1)]}`) : x);
+  const GONE = Symbol();
+  const value = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(value).filter((x) => x !== GONE);
+    if (typeof v !== 'string' || !v.startsWith('@$')) return v;
+    const e = end(v.slice(1));
+    return e === null ? GONE : `@${e}`;
+  };
+  const fields = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, value(v)] as const).filter(([, v]) => v !== GONE));
+  const links = content.links.flatMap((l) => {
+    const from = end(l.from), to = end(l.to);
+    return from === null || to === null ? [] : [{ kind: l.kind, from, to, ...(l.fields ? { fields: fields(l.fields) } : {}), ...(l.both_ways ? { both_ways: true } : {}) }];
+  });
+  return {
+    things: [
+      { id, components: { 'ew:item': { name: put.item.name, kind: 'module', version: put.item.version, author: put.item.author, ...(put.item.licence ? { licence: put.item.licence } : {}), ...(put.now === undefined ? {} : { taken: Math.round(put.now) }) } } },
+      ...content.things.map((t) => ({ id: t.id, components: Object.fromEntries(Object.entries(t.components).map(([k, c]) => [k, fields(c)])) })),
+    ],
+    links: [...links, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: id, fields: { key: t.id } }))],
+  };
+}

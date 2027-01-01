@@ -65,8 +65,8 @@ const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
 
 export interface NewItem {
   kind: ItemKind; name: string; owner: string; description: string;
-  /** The slot a module fills; the standard page's own where none is named. */
-  fills?: { giver: string; slot: string };
+  /** The slot a module fills. One that names none begins with content and no code. */
+  fills?: { giver?: string; slot: string; version?: number };
 }
 
 /** The first files of an item, by path. */
@@ -80,9 +80,14 @@ export function itemFiles(o: NewItem): Map<string, string> {
       ['guide.md', `# ${title[0]!.toUpperCase()}${title.slice(1)}\n\n${o.description || 'What it is, in one sentence.'}\n\n## What makes it complete\n\n## How to build with it\n\n## What it belongs with\n\n## Fitting it to a world\n\n## When to use something else\n`],
     ]);
   }
+  if (o.kind === 'module' && !o.fills) return new Map([
+    ['manifest.json', json({ ...manifest, structures: { 'ew:metadata': '^2', 'ew:provenance': '^2' } })],
+    ['content.json', json({ opens: [{ name: 'place', says: 'the place it is put in', fits: 'ew:place(X)', needed: false }], things: [{ id: 'first', components: { 'ew:metadata': { name: 'The first thing', summary: o.description } } }], links: [] })],
+    ['guide.md', `# ${o.name}\n\n${o.description || 'What it is, in one sentence.'}\n\n## What it brings\n\n## Where it is put\n\n## What can be changed\n`],
+  ]);
   if (o.kind === 'module') return new Map([
     ['manifest.json', json({ ...manifest, asks: { surface: 'none', grants: [{ action: 'read', kind: '*' }] } })],
-    ['contract.json', json({ module: 'module.js', fills: [o.fills ?? { giver: 'narrative-protagonist', slot: 'page' }] })],
+    ['contract.json', json({ module: 'module.js', fills: [o.fills!] })],
     ['module.js', `export default {\n  name: ${JSON.stringify(o.name)},\n  // Called as the page opens. What it is given is said by the pack whose slot this fills, in its slots.md.\n  mount(...given) {\n    return { update() {}, destroy() {} };\n  },\n};\n`],
   ]);
   return new Map([

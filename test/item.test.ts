@@ -7,20 +7,23 @@ const reader = (source: string): ScriptRead => {
   return { ...(at >= 0 ? { problem: { line: at + 1, message: 'Unexpected token' } } : {}), exportsDefault: source.includes('export default'), imports: [...source.matchAll(/from '([^']+)'/g)].map((m) => m[1]!) };
 };
 const make = (kind: (typeof ITEM_KINDS)[number], name = 'rain-bell') => itemFiles({ kind, name: kind === 'structure' ? 'rain:bell' : name, owner: 'me', description: 'A bell.' });
+/** A module of code: what it fills is a slot, so its first files hold a script. */
+const code = () => itemFiles({ kind: 'module', name: 'rain-bell', owner: 'me', description: 'A bell.', fills: { slot: 'map', version: 1 } });
 const said = (files: Map<string, string | null>) => checkItem(files, reader).problems.map((p) => `${p.path}${p.line ? `:${p.line}` : ''} ${p.message}`);
 
 describe('the check of an item as it is written', () => {
   it.each(ITEM_KINDS)('the first files of a %s are whole', (kind) => { expect(said(make(kind))).toEqual([]); });
+  it('the first files of a module of code are whole', () => { expect(said(code())).toEqual([]); });
   it('says which file and which line does not read', () => {
-    const f = make('module'); f.set('module.js', 'export default {\n  mount() {\n BROKEN');
+    const f = code(); f.set('module.js', 'export default {\n  mount() {\n BROKEN');
     expect(said(f)).toEqual(['module.js:3 Unexpected token']);
   });
   it('holds a module to its slot, its file and its default export', () => {
-    const f = make('module'); f.set('contract.json', '{"module":"gone.js","fills":[]}');
-    expect(said(f)).toEqual(['contract.json fills: name at least one slot, as { "giver": "narrative-protagonist", "slot": "page" }', 'contract.json module: the item has no file gone.js']);
-    const g = make('module'); g.set('module.js', 'const a = 1;');
+    const f = code(); f.set('contract.json', '{"module":"gone.js","fills":[]}');
+    expect(said(f)).toEqual(['contract.json fills: name at least one slot, as { "slot": "map", "version": 1 }', 'contract.json module: the item has no file gone.js']);
+    const g = code(); g.set('module.js', 'const a = 1;');
     expect(said(g)[0]).toContain('no default export');
-    const h = make('module'); h.delete('contract.json');
+    const h = code(); h.delete('contract.json');
     expect(said(h)[0]).toContain('contract.json there is none');
   });
   it('holds a page and its scripts to the item\'s own files', () => {

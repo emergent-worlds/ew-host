@@ -13,17 +13,17 @@ function reality(o: { words?: string; waits?: boolean; looks?: number; lacks?: n
   const answer = (q: string): { columns: string[]; rows: unknown[][] } | undefined => {
     if (q === 'ew:asking(A, state: "asked")') return { columns: ['A'], rows: state.now === 'asked' ? [[E(200)]] : [] };
     if (q.startsWith('ew:asking(A, state: "waiting", ready: true')) return { columns: ['A', 'W', 'T', 'C', 'Q', 'M', 'O', 'R', 'L', 'B', 'N', 'F', 'H'], rows: state.now === 'waiting' ? [[E(200), T(o.words ?? ''), I(0), E(100), T('What do they say?'), T('careful'), I(0), I(0), I(o.looks ?? 0), B(false), I(0), L(...(o.mayFile ?? [])), B(!!o.waits)]] : [] };
-    if (q.startsWith('ew:asking(A, state: S)')) return { columns: ['A', 'S'], rows: [[E(200), T(state.now)]] };
-    if (q.startsWith('ew:asks_about')) return { columns: ['A', 'X'], rows: [[E(200), E(1)]] };
-    if (q.startsWith('ew:asks_seat')) return { columns: ['A', 'P'], rows: [[E(200), E(50)]] };
+    if (q === 'ew:asking(entity(200), state: S)') return { columns: ['S'], rows: [[T(state.now)]] };
+    if (q === 'ew:asks_about(entity(200), X)') return { columns: ['X'], rows: [[E(1)]] };
+    if (q.startsWith('ew:asks_seat')) return { columns: ['P'], rows: [[E(50)]] };
     if (q.startsWith('ew:asked_because')) return { columns: ['A', 'E'], rows: [] };
     if (q.startsWith('ew:shows_for')) return { columns: ['S', 'C', 'T', 'Q', 'W', 'O', 'M'], rows: [[E(401), E(100), T('Who is there'), T('ew:at(X, P), ew:at(Subject, P), ew:metadata(X, name: N), ew:seen(X, at: At)'), T('{X}, last seen {At|ago}'), I(2), I(1)], [E(402), E(100), T('What set it off'), T('ew:event(Cause)'), T(''), I(1), I(5)], [E(403), E(100), T('Debts'), T('ew:debt(Subject, V)'), T(''), I(3), I(5)]] };
     if (q.startsWith('ew:part_for')) return { columns: ['P', 'C', 'N', 'F', 'M', 'K', 'Q', 'L', 'Lo', 'Hi', 'D', 'Le', 'Mo'], rows: parts };
     if (q.startsWith('ew:asking_lacks')) return { columns: ['A', 'P'], rows: (o.lacks ?? []).map((p) => [E(200), E(p)]) };
     if (q.startsWith('engine:clock')) return { columns: ['C', 'N'], rows: [[E(9), I(10_000)]] };
-    if (q.startsWith('ew:metadata(C')) return { columns: ['C', 'N'], rows: [[E(100), T('Speaks')]] };
-    if (q.startsWith('ew:metadata(E')) return { columns: ['E', 'N'], rows: [[E(1), T('Mara')], [E(2), T('Ivo')], [E(3), T('a wolf')], [E(50), T('Mara’s voice')]] };
-    if (q.startsWith('ew:plays')) return { columns: ['P', 'B'], rows: [[E(50), E(1)]] };
+    const named = /^ew:metadata\(entity\((\d+)\), name: N\)$/.exec(q);
+    if (named) { const n = ({ 100: 'Speaks', 1: 'Mara', 2: 'Ivo', 3: 'a wolf', 50: 'Mara’s voice' } as Record<string, string>)[named[1]!]; return { columns: ['N'], rows: n ? [[T(n)]] : [] }; }
+    if (q.startsWith('ew:plays')) return { columns: ['B'], rows: [[E(1)]] };
     if (q.startsWith('ew:at(X, P), ew:at(entity(1), P), ew:metadata')) return { columns: ['X', 'P', 'N', 'At'], rows: [[E(2), E(7), T('Ivo'), I(8_560)], [E(3), E(7), T('a wolf'), I(9_990)]] };
     if (q === 'ew:at(X, P), ew:at(entity(1), P)') return { columns: ['X', 'P'], rows: [[E(2), E(7)], [E(3), E(7)]] };
     if (q === 'ew:debt(entity(1), V)') return { columns: ['V'], rows: [] };

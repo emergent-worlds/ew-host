@@ -20,18 +20,35 @@ export const FolderPath = z
 
 export const SlotName = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'a slot name is lower case with hyphens');
 
-/** A slot this folder gives others to fill: the map module gives `map-view` to the four map modules. */
+/** Which form of a slot is meant: what a filler is given and answers can change, and then the number goes up. */
+export const SlotVersion = z.number().int().min(1).max(999);
+
+/** A slot this folder gives others to fill: a pack gives `map`, and any module that fills `map` in that form fits. */
 export const GivenSlot = z
   .object({
     name: SlotName,
+    /** The form in which it is called. One without belongs to this folder alone, and is filled by naming it. */
+    version: SlotVersion.optional(),
     description: z.string().min(1).max(500),
     /** Whether one module or several fill it at once. */
     takes: z.enum(['one', 'many']).default('one'),
   })
   .strict();
 
-/** A slot of another folder this one fills. */
-export const FilledSlot = z.object({ giver: ItemRef, slot: SlotName }).strict();
+/**
+ * A slot this one fills: in whatever folder gives it, by its name and the form it is called in (command-center #575), or in
+ * one folder alone, which is named. The first is for what fits any pack, such as a map or a sound.
+ */
+export const FilledSlot = z
+  .object({ giver: ItemRef.optional(), slot: SlotName, version: SlotVersion.optional() })
+  .strict()
+  .refine((f) => f.giver !== undefined || f.version !== undefined, 'name the version of the slot, as { "slot": "map", "version": 1 }, or the giver whose slot it is');
+
+/** Whether a slot that is given is the one that is filled. */
+export const fits = (given: { name: string; version?: number | undefined }, filled: { slot: string; version?: number | undefined }): boolean => given.name === filled.slot && (filled.version === undefined || given.version === filled.version);
+
+/** The slots that a contract gives, as the marks read them (`MarkContext.gives`): by name, and one with a version by both. */
+export const givenNames = (contract: { gives: readonly { name: string; version?: number | undefined }[] } | undefined): string[] => (contract?.gives ?? []).flatMap((g) => (g.version === undefined ? [g.name] : [g.name, `${g.name} ${g.version}`]));
 
 /** What wakes a tunnel. */
 export const ActsOn = z

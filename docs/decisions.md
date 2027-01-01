@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.21, modules that bring content, and slots of any pack
+
+**Decision.** A module may bring content, with code or without: `content.json`, and more files under `content/`, hold things and links under names of their own, and the open ends by which they are fastened to what is there (`readContent`, `contentSetup`). It is put in as one setup, each thing linked to a record of the module. A slot may carry a version (`gives: [{ name, version }]`), and a module then fills it in any pack by name and version, with no giver. The host finds who fills a slot and keeps what the person chose (`modules.fillers`, `modules.choose`), a module's change can be made in its own name (`engine.request` with `as`), and the text of an answer to a call that stands in the Reality reaches the page as it is written (`call.said`).
+
+**Rationale.** Command-center #575, and the founder on 2027-01-01: a module is something finished, which may be a character, a town, a surface, or what brings another engine in, and packs are surfaces that can be exchanged. Until now a module was one script for one slot of one named pack, and could not bring a single thing into a Reality.
+
+**Alternatives.** Content as a structure's starting rows: a structure is a template that a Reality fills in, and its rows can name nothing outside their file. Slots named by convention and no version: a pack that calls its map otherwise would have broken every map.
+
 ## 2027-01-01: calls to a model that stand in the Reality
 
 **Decision.** `play/calls.ts` holds `CallRunner`, which carries out the calls that a Reality keeps as data (structure `ew:call`): it takes up what is ready, puts the call's own questions to the engine and its words before a model or whoever holds the seat, and files the answer as its parts. It knows the kinds of `ew:call` and `ew:briefing` alone. The Reality's own rules decide when a call is made and what becomes of an answer. It runs with no page open, and needs no pack.
