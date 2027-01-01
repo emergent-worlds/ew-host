@@ -11,6 +11,7 @@ export * from './contract.js';
 export * from './content.js';
 export * from './content-life.js';
 export * from './label.js';
+export * from './person.js';
 export * from './engine.js';
 export * from './protocol.js';
 export { HostBridge } from './host.js';

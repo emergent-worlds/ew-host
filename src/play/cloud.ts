@@ -9,6 +9,7 @@ import { HostBridge, type BridgeOptions } from '../host.js';
 import { Manifest } from '../manifest.js';
 import { FolderContract } from '../contract.js';
 import { socketEngine, type SocketEngine } from '../engine-socket.js';
+import type { Person } from '../protocol.js';
 import type { Transport } from '../transport.js';
 
 /** The server's engine 2 address, beside the join address the platform's ticket names. */
@@ -90,6 +91,17 @@ export interface CloudEngineOptions {
   onSave?: (save: ServerSave) => void;
   /** Called as the connection is admitted, with whether the session's server wakes the Reality's tunnels (`turns.ts`; an older one does not). */
   onTurns?: (byHost: boolean) => void;
+  /** Who the person at this connection is to this Reality, as the server says it with the admission (1.32; an older one does not): for a page's `person`. */
+  onPerson?: (person: Person) => void;
+  /** The text of an answer as it is written, before it stands in the Reality (`serverSaid`): for a page's `callSaid`. */
+  onSaid?: (said: ServerSaid) => void;
+}
+
+/** An answer as it is written by the session's server, which tells the owner's own connection (ew-server, `{ ew: 2, said }`; command-center #575). */
+export interface ServerSaid { asking: number; part: string; text: string; done: boolean }
+export function serverSaid(m: unknown): ServerSaid | null {
+  const s = (m as { ew?: unknown } | null)?.ew === 2 ? (m as { said?: Partial<Record<keyof ServerSaid, unknown>> | null }).said : undefined;
+  return s && typeof s.asking === 'number' && typeof s.part === 'string' && typeof s.text === 'string' ? { asking: s.asking, part: s.part, text: s.text, done: s.done === true } : null;
 }
 
 /**
@@ -185,6 +197,7 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
         transport.start();
         // The server's word on each save reaches play; the engine port passes over a message it does not know.
         if (o.onSave) transport.onMessage((m) => { const save = serverSave(m); if (save) o.onSave!(save); });
+        if (o.onSaid) transport.onMessage((m) => { const said = serverSaid(m); if (said) o.onSaid!(said); });
         resolve(socketEngine(transport, ENGINE_CALL_MS));
       }
     }
@@ -209,9 +222,9 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
       ws.send(JSON.stringify({ ew: 2, ...(o.resume ? { resume: o.ticket } : { join: o.ticket }), folder: o.folder }));
     });
     ws.addEventListener('message', (e) => {
-      let m: { admitted?: boolean; resume?: unknown; turns?: unknown } | null;
+      let m: { admitted?: boolean; resume?: unknown; turns?: unknown; person?: Partial<Person> } | null;
       try {
-        m = JSON.parse(String(e.data)) as { admitted?: boolean; resume?: unknown; turns?: unknown } | null;
+        m = JSON.parse(String(e.data)) as typeof m;
       } catch {
         return;
       }
@@ -227,6 +240,7 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
       }
       if (settled || !m) return;
       if (m.admitted && typeof m.resume === 'string') o.onCredential?.(m.resume);
+      if (m.admitted && typeof m.person?.id === 'string') o.onPerson?.({ id: m.person.id, ...(typeof m.person.name === 'string' ? { name: m.person.name } : {}) });
       if (m.admitted) { o.onTurns?.(m.turns === 'host'); finish(); }
     });
     ws.addEventListener('close', (e) => closed({ ...(typeof e.code === 'number' ? { code: e.code } : {}), ...(typeof e.reason === 'string' ? { reason: e.reason } : {}) }));

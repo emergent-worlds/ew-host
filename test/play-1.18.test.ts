@@ -7,7 +7,7 @@
  * Reality opens; the page's files are read and laid out from a version's tree; the platform's play calls carry the session.
  */
 import { describe, expect, it } from 'vitest';
-import { connectHost, pairedTransports, type EnginePort } from '../src/index.js';
+import { connectHost, pairedTransports, personWord, type EnginePort } from '../src/index.js';
 import {
   connectCloudEngine, hostEngine2Page, pageFolder, engine2Url, typedLineCheck, tunnelHandler, ownTunnels, stopOnOpen, reconnecting,
   pageManifest, pageContract, pageLayout, planText, personTextCheck, platformFolders, realityJobs, resolveVersion, shapedEngine, TypedLineRefused, PlatformRefusal, UNREADABLE_ANSWER,
@@ -131,7 +131,7 @@ describe('tunnels through the package', () => {
 });
 
 /** A socket that admits a ticket, answers calls as the session server's engine socket does, and can close by message. */
-function serverSocket(o: { refuse?: boolean } = {}) {
+function serverSocket(o: { refuse?: boolean; person?: object } = {}) {
   const listeners: Record<string, ((e: { data?: unknown; code?: number; reason?: string }) => void)[]> = {};
   const fire = (t: string, e: { data?: unknown; code?: number; reason?: string } = {}) => (listeners[t] ?? []).forEach((l) => l(e));
   const sent: Record<string, unknown>[] = [];
@@ -141,7 +141,7 @@ function serverSocket(o: { refuse?: boolean } = {}) {
     send: (d) => {
       const m = JSON.parse(d) as Record<string, unknown>;
       sent.push(m);
-      if (m.join) queueMicrotask(() => (o.refuse ? fire('close', { code: 4001, reason: 'The session stopped for memory.' }) : fire('message', { data: JSON.stringify({ ew: 2, admitted: true, resume: 'r1' }) })));
+      if (m.join) queueMicrotask(() => (o.refuse ? fire('close', { code: 4001, reason: 'The session stopped for memory.' }) : fire('message', { data: JSON.stringify({ ew: 2, admitted: true, resume: 'r1', ...(o.person ? { person: o.person } : {}) }) })));
       if (m.call === 'query') queueMicrotask(() => fire('message', { data: JSON.stringify({ reply_to: m.id, ok: true, result: { columns: ['C', 'P'], rows: [[{ t: 'entity', v: 7 }, { t: 'bool', v: false }]] } }) }));
       if (m.call === 'request') queueMicrotask(() => fire('message', { data: JSON.stringify({ reply_to: m.id, ok: true, result: {} }) }));
     },
@@ -173,6 +173,18 @@ describe('the connection to a cloud session', () => {
     ws.fire('message', { data: JSON.stringify({ ew: 2, close: { code: 4002, reason: 'Compute limit reached.' } }) });
     ws.fire('close', { code: 1006 });
     expect(closes).toEqual([{ code: 4002, reason: 'Compute limit reached.' }]);
+  });
+
+  it('hears who the person is to this Reality, and an answer as it is written (1.32)', async () => {
+    const ws = serverSocket({ person: { id: 'p-1', name: '@crowsfeather' } }), heard: unknown[] = [];
+    await connectCloudEngine({ url: 'wss://x/v1/servers/a/engine2', ticket: 't', folder: 'f', open: () => ws, onPerson: (p) => heard.push(p), onSaid: (x) => heard.push(x) });
+    ws.fire('message', { data: JSON.stringify({ ew: 2, said: { asking: 41, part: 'telling', text: 'The tide turns.', done: false } }) });
+    ws.fire('message', { data: JSON.stringify({ ew: 2, said: { asking: 'x' } }) });
+    expect(heard).toEqual([{ id: 'p-1', name: '@crowsfeather' }, { asking: 41, part: 'telling', text: 'The tide turns.', done: false }]);
+    const [here, again, elsewhere, other] = await Promise.all([personWord('account-1', 'reality-1'), personWord('account-1', 'reality-1'), personWord('account-1', 'reality-2'), personWord('account-2', 'reality-1')]);
+    expect(here).toMatch(/^p-[0-9a-f]{32}$/);
+    expect(again).toBe(here);
+    expect(new Set([here, elsewhere, other]).size).toBe(3);
   });
 
   it('connects again after a drop and follows the same live queries', async () => {

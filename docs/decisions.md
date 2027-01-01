@@ -1,12 +1,20 @@
 # Decisions: ew-host
 
-## 2027-01-01: 1.31, a module goes into a Reality that is open
+## 2027-01-01: 1.32, a module goes into a Reality that is open
 
-**Decision.** Nothing a page is sent changes, so the contract stays 1.22. The engine socket has a call `label`, by which the host writes the running Reality's label; whoever answers holds it to `labelChange`, which lets through what the Reality uses and nothing else. A raw call may name a `module`, in whose rights it is made, apart from `as`, which names a tunnel. `play/fillers.ts` finds which modules fill the places of a page (`fillersOf`), for any pack and in the order that a person chose, and which hosts the page and its modules ask to reach (`pageNetwork`). A page that keeps files may read the label and no longer write it.
+**Decision.** Nothing a page is sent changes, so the contract stays 1.22. The engine socket has a call `label`, by which the host writes the running Reality's label; whoever answers holds it to `labelChange`, which lets through what the Reality uses and nothing else. A raw call may name a `module`, in whose rights it is made, apart from `as`, which names a tunnel. `play/fillers.ts` finds which modules fill the places of a page (`fillersOf`), for any pack and in the order that a person chose, and which hosts the page and its modules ask to reach (`pageNetwork`). A page that keeps files may read the label and no longer write it. `personWord` makes the word by which a page knows who is playing, and a session's server tells it with the admission (`onPerson`), as it tells an answer while it is written (`onSaid`).
 
 **Rationale.** Command-center #575. A module of content is put in while the Reality runs, and has to be named among what it uses, so that it is credited and there when it is opened again. Each host would else have found the fillers in a way of its own.
 
-**Alternatives.** Letting `write` write the label: a pack may keep files under any prefix, and its page would then have changed what the Reality uses. Changing the label with the platform once the Reality is closed: what was put in would stand there with no name until then. Naming a module by `as`: a tunnel and a module may have one name, and not the same rights.
+**Alternatives.** Letting `write` write the label: a pack may keep files under any prefix, and its page would then have changed what the Reality uses. Changing the label with the platform once the Reality is closed: what was put in would stand there with no name until then. Naming a module by `as`: a tunnel and a module may have one name, and not the same rights. A person's word made with a secret of the platform's: every device would have to ask for it, and it would change with the secret.
+
+## 2027-01-01: An answer is read as a model writes it, whole or not at all
+
+**Decision.** `readObject` reads what is nearly JSON: a word without quotes, `nothing` as null, a quote within a text, a comma too many. It takes the first object that holds a part of the call, and never one that stands inside of another that could not be read. What breaks off is unread, and the call asks again by its own rules (command-center #575).
+
+**Alternatives.** Strict JSON with the next inner object as a way out, which took one deed of a line for the whole line and counted the line as read; a provider's own form for structured answers, which not every provider has.
+
+**Rationale.** The quick models write a bare `nothing` where a part may hold nothing. Two of 26 lines in five played scenes were lost by it without a word.
 
 ## 2027-01-01: 1.25, a call by which something is built
 

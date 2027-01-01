@@ -55,7 +55,7 @@ export interface RawCall {
   body?: string;
   /** A tunnel of the connection's folder, by its name in the folder's contract. */
   as?: string;
-  /** A module that the Reality uses, by its name, in whose rights the call is made (1.31). */
+  /** A module that the Reality uses, by its name, in whose rights the call is made (1.32). */
   module?: string;
 }
 export interface RawReply {
@@ -81,7 +81,7 @@ export interface ServeOptions {
    */
   write?(path: string, data: Uint8Array): Promise<void>;
   /**
-   * Writes the running Reality's label, kept with its next save, for the host's connection (1.31): what it uses, as a module is
+   * Writes the running Reality's label, kept with its next save, for the host's connection (1.32): what it uses, as a module is
    * put in or taken out. Whoever answers holds it to `labelChange`. Absent, it is refused.
    */
   label?(text: string): Promise<void>;
@@ -195,7 +195,7 @@ export interface SocketEngine extends EnginePort {
   save(reason: string): Promise<{ version: string }>;
   /** Writes a file into the running Reality's folder, kept with its next save (1.6); absent where the engine runs no server. */
   write?(path: string, data: Uint8Array): Promise<void>;
-  /** Writes the running Reality's label, in which only what it uses may be another (1.31); kept with its next save. */
+  /** Writes the running Reality's label, in which only what it uses may be another (1.32); kept with its next save. */
   label?(text: string): Promise<void>;
   /** Removes a file from the running Reality's folder, left out of its next save (1.7); absent where the engine runs no server. */
   remove?(path: string): Promise<void>;

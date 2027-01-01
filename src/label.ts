@@ -1,5 +1,5 @@
 /**
- * What may change in a Reality's label (`manifest.json`) while it runs (1.31; command-center #575): what it uses, when a module
+ * What may change in a Reality's label (`manifest.json`) while it runs (1.32; command-center #575): what it uses, when a module
  * is put in or taken out, and nothing else. Whoever runs the Reality holds every writing of it to this, whoever asks.
  */
 import { readManifest } from './manifest.js';
