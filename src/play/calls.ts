@@ -201,7 +201,7 @@ export class CallRunner {
   private readonly flight = new Map<number, AbortController>();
   private readonly kept = new Map<number, Kept>();
   private readonly turns = new Set<Promise<void>>();
-  private pulsing = false;
+  private looking: Promise<void> | undefined;
   private again = false;
   private began = false;
   private rest: { until: number; why: string } | undefined;
@@ -225,39 +225,41 @@ export class CallRunner {
   nudge(): Promise<void> { return this.pulse(); }
 
   /** Takes up whatever is ready. Calls go on after it returns. */
-  async pulse(): Promise<void> {
-    if (this.pulsing) { this.again = true; return; }
-    this.pulsing = true;
-    try {
-      do {
-        this.again = false;
-        if (!this.began) {
-          // A call that was under way when whatever ran the Reality stopped is taken up again.
-          const left = rowsOf(await this.host.engine.query('ew:asking(A, state: "asked")').catch(() => null)).map((r) => num(r.A)).filter((a) => !this.flight.has(a));
-          if (left.length) await this.write(left.map((a) => set(a, 'state', value('text', 'waiting'))));
-          this.began = true;
-        }
-        const answer = await this.host.engine.query(READY).catch(() => null);
-        this.held = !!answer;
-        const ready = rowsOf(answer).map((r): Ready => ({
-          asking: num(r.A), call: num(r.C), words: str(r.W), asks: str(r.Q), mind: r.M === 'quick' || r.M === 'careful' ? r.M : 'usual', order: num(r.O), at: num(r.T), realRest: num(r.R), looks: num(r.L), briefing: r.B === true,
-          remembers: num(r.N), mayFile: Array.isArray(r.F) ? r.F.map(String) : [], waits: r.H === true,
-        })).filter((r) => !this.flight.has(r.asking)).sort((a, b) => a.order - b.order || a.at - b.at || a.asking - b.asking);
-        const now = this.host.clock(), rest = this.resting();
-        for (const r of ready) {
-          const k = this.kept.get(r.call) ?? { started: -Infinity, failed: 0, until: 0 };
-          this.kept.set(r.call, k);
-          // Time does not wait for an answer that nobody can give.
-          if (rest && r.waits) { await this.unanswered(r, rest.why); this.again = true; continue; }
-          if (rest || now < k.until || now - k.started < r.realRest * 1000) continue;
-          k.started = now;
-          const stop = new AbortController();
-          this.flight.set(r.asking, stop);
-          const turn = this.take(r, k, stop.signal).finally(() => { this.flight.delete(r.asking); this.turns.delete(turn); void this.pulse(); });
-          this.turns.add(turn);
-        }
-      } while (this.again);
-    } finally { this.pulsing = false; }
+  pulse(): Promise<void> {
+    // Asked while it looks, it looks once more, and whoever asked waits for that.
+    if (this.looking) { this.again = true; return this.looking; }
+    return (this.looking = this.look().finally(() => { this.looking = undefined; }));
+  }
+
+  private async look(): Promise<void> {
+    do {
+      this.again = false;
+      if (!this.began) {
+        // A call that was under way when whatever ran the Reality stopped is taken up again.
+        const left = rowsOf(await this.host.engine.query('ew:asking(A, state: "asked")').catch(() => null)).map((r) => num(r.A)).filter((a) => !this.flight.has(a));
+        if (left.length) await this.write(left.map((a) => set(a, 'state', value('text', 'waiting'))));
+        this.began = true;
+      }
+      const answer = await this.host.engine.query(READY).catch(() => null);
+      this.held = !!answer;
+      const ready = rowsOf(answer).map((r): Ready => ({
+        asking: num(r.A), call: num(r.C), words: str(r.W), asks: str(r.Q), mind: r.M === 'quick' || r.M === 'careful' ? r.M : 'usual', order: num(r.O), at: num(r.T), realRest: num(r.R), looks: num(r.L), briefing: r.B === true,
+        remembers: num(r.N), mayFile: Array.isArray(r.F) ? r.F.map(String) : [], waits: r.H === true,
+      })).filter((r) => !this.flight.has(r.asking)).sort((a, b) => a.order - b.order || a.at - b.at || a.asking - b.asking);
+      const now = this.host.clock(), rest = this.resting();
+      for (const r of ready) {
+        const k = this.kept.get(r.call) ?? { started: -Infinity, failed: 0, until: 0 };
+        this.kept.set(r.call, k);
+        // Time does not wait for an answer that nobody can give.
+        if (rest && r.waits) { await this.unanswered(r, rest.why); this.again = true; continue; }
+        if (rest || now < k.until || now - k.started < r.realRest * 1000) continue;
+        k.started = now;
+        const stop = new AbortController();
+        this.flight.set(r.asking, stop);
+        const turn = this.take(r, k, stop.signal).finally(() => { this.flight.delete(r.asking); this.turns.delete(turn); void this.pulse(); });
+        this.turns.add(turn);
+      }
+    } while (this.again);
   }
 
   private write(commands: readonly unknown[]): Promise<unknown> { const e = this.host.engine; return e.settle ? e.settle(commands) : e.request(commands); }
