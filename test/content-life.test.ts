@@ -68,7 +68,7 @@ describe('a module\'s content in a Reality', () => {
     w.field(mara, 'ew:metadata', 'summary', 'Drinks.');
     const [s] = await modulesStanding(w), r = await renewing(w, s!, town, later, { version: '1.1.0', now: 9000, kinds });
     expect(r.setup.things).toEqual([{ id: 'dog', components: { 'ew:metadata': { name: 'Rag' } } }]);
-    expect(r.setup.links).toEqual([{ kind: 'ew:at', from: 'dog', to: `#${inn}` }, { kind: 'ew:from_item', from: 'dog', to: `#${record}`, fields: { key: 'dog' } }]);
+    expect(r.setup.links).toEqual([{ kind: 'ew:at', from: 'dog', to: `#${inn}` }, { kind: 'ew:from_item', from: 'dog', to: `#${record}`, fields: { local: 'dog' } }]);
     expect(r.changes).toEqual([
       { op: 'set', entity: inn, kind: 'ew:metadata', field: 'name', value: { t: 'text', v: 'The Old Hound' } },
       { op: 'set', entity: mara, kind: 'ew:being', field: 'born', value: { t: 'int', v: 3000 } },

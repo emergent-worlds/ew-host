@@ -259,8 +259,9 @@ export class EngineRelay implements EnginePort {
   entity(id: number): Promise<unknown> {
     return call(this.ep, 'GET', `/api/entity/${id}`);
   }
-  describe(): Promise<unknown> {
-    return call(this.ep, 'GET', '/api/describe');
+  /** What the Reality holds; only these kinds, where some are named. */
+  describe(kinds?: readonly string[]): Promise<unknown> {
+    return call(this.ep, 'GET', `/api/describe${kinds?.length ? `?kind=${kinds.map(encodeURIComponent).join(',')}` : ''}`);
   }
   /** Where the engine's history stood before the folder's last request, for its undo (1.14); null where there is none to undo. */
   private lastRequestAt: number | null = null;

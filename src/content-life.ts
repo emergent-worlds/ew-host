@@ -57,7 +57,7 @@ export async function modulesStanding(w: ReadsReality): Promise<Standing[]> {
   const records = await rows(w, `${RECORD}(I, name: N, kind: "module", version: V)`);
   return each(records, async (r) => {
     const record = id(r.I);
-    const [things, ends] = await Promise.all([rows(w, `${FROM}(T, entity(${record}), key: K)`), rows(w, `${FASTENED}(entity(${record}), T, end: E)`).catch(() => [])]);
+    const [things, ends] = await Promise.all([rows(w, `${FROM}(T, entity(${record}), local: K)`), rows(w, `${FASTENED}(entity(${record}), T, end: E)`).catch(() => [])]);
     return {
       record, name: text(r.N), version: text(r.V),
       things: Object.fromEntries(things.map((t) => [text(t.K), id(t.T)])),
