@@ -10,6 +10,9 @@ export const CONTENT_FILE = 'content.json';
 const MORE = /^content\/[^/]+\.json$/;
 export const isContentFile = (path: string): boolean => path === CONTENT_FILE || MORE.test(path);
 
+/** A moment in a field of a module's content: `@now`, `@now-15768000`. It is counted from when the module is put in, so that somebody of thirty is thirty wherever and whenever they come. */
+export const MOMENT = /^@now(?:([+-])(\d+))?$/;
+
 /** Somewhere that a module is fastened to. In links it is named `$name`, and in a field that holds a thing `@$name`. */
 export interface OpenEnd {
   name: string;
@@ -37,7 +40,7 @@ export function readContent(files: ReadonlyMap<string, string | null>): { valid:
   const say = (path: string, message: string) => { if (issues.length < 40) issues.push({ path, message }); };
   const ends: [string, string, string][] = [];
   const named = (path: string, at: string, v: unknown): void => {
-    if (typeof v === 'string' && v.startsWith('@')) ends.push([path, at, v.slice(1)]);
+    if (typeof v === 'string' && v.startsWith('@') && !MOMENT.test(v)) ends.push([path, at, v.slice(1)]);
     else if (Array.isArray(v)) v.forEach((x, i) => named(path, `${at}.${i}`, x));
   };
   for (const path of paths) {
@@ -53,7 +56,7 @@ export function readContent(files: ReadonlyMap<string, string | null>): { valid:
       }
     }
     for (const [i, t] of ((raw.things ?? []) as unknown[]).entries()) {
-      if (!plain(t) || typeof t.id !== 'string' || !t.id || /^[#$@]/.test(t.id) || (t.components !== undefined && !plain(t.components)) || Object.values((t.components ?? {}) as object).some((c) => !plain(c))) { say(path, `things.${i}: a thing has an id that does not begin with #, $ or @, and components, each with its fields`); continue; }
+      if (!plain(t) || typeof t.id !== 'string' || !t.id || t.id === 'now' || /^[#$@]/.test(t.id) || (t.components !== undefined && !plain(t.components)) || Object.values((t.components ?? {}) as object).some((c) => !plain(c))) { say(path, `things.${i}: a thing has an id that is not now and does not begin with #, $ or @, and components, each with its fields`); continue; }
       if (ids.has(t.id)) say(path, `things.${i}: ${t.id} is there already, in ${ids.get(t.id)}`);
       ids.set(t.id, path);
       const components = (t.components ?? {}) as Record<string, Record<string, unknown>>;
@@ -84,9 +87,15 @@ export interface PutIn {
   item: { name: string; version: string; author: string; licence?: string };
   /** What each open end is fastened to, by the numbers of things in the Reality. */
   filled: Record<string, number>;
-  /** World time in minutes, for the record. */
+  /** World time in minutes: for the record, and what `@now` in a field is counted from. */
   now?: number;
+  /** Things of the module that the Reality holds already, by their names in it: links and fields that name them go there. */
+  here?: Readonly<Record<string, number>>;
+  /** The record of the module, where the Reality has one already. */
+  record?: number;
 }
+/** The link from the record of a module to what one of its open ends was fastened to. */
+export const FASTENED = 'ew:fastened_to';
 /** The id of the record of the module in the setup below. */
 export const ITEM_ID = 'the_module';
 
@@ -99,11 +108,14 @@ export function contentSetup(content: Content, put: PutIn): { things: unknown[];
   const taken = new Set(content.things.map((t) => t.id));
   let id = ITEM_ID;
   while (taken.has(id)) id += '_';
-  const end = (x: string): string | null => (x.startsWith('$') ? (put.filled[x.slice(1)] === undefined ? null : `#${put.filled[x.slice(1)]}`) : x);
+  const end = (x: string): string | null => (x.startsWith('$') ? (put.filled[x.slice(1)] === undefined ? null : `#${put.filled[x.slice(1)]}`) : put.here?.[x] !== undefined ? `#${put.here[x]}` : x);
   const GONE = Symbol();
   const value = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(value).filter((x) => x !== GONE);
-    if (typeof v !== 'string' || !v.startsWith('@$')) return v;
+    if (typeof v !== 'string') return v;
+    const m = MOMENT.exec(v);
+    if (m) return Math.round(put.now ?? 0) + (m[1] ? Number(`${m[1]}${m[2]}`) : 0);
+    if (!v.startsWith('@')) return v;
     const e = end(v.slice(1));
     return e === null ? GONE : `@${e}`;
   };
@@ -112,11 +124,14 @@ export function contentSetup(content: Content, put: PutIn): { things: unknown[];
     const from = end(l.from), to = end(l.to);
     return from === null || to === null ? [] : [{ kind: l.kind, from, to, ...(l.fields ? { fields: fields(l.fields) } : {}), ...(l.both_ways ? { both_ways: true } : {}) }];
   });
+  const record = put.record === undefined ? [{ id, components: { 'ew:item': { name: put.item.name, kind: 'module', version: put.item.version, author: put.item.author, ...(put.item.licence ? { licence: put.item.licence } : {}), ...(put.now === undefined ? {} : { taken: Math.round(put.now) }) } } }] : [];
+  const at = put.record === undefined ? id : `#${put.record}`;
+  // One link for each thing it is fastened to, which names every open end that came to it.
+  const ends = new Map<number, string[]>();
+  for (const o of put.record === undefined ? content.opens : []) { const e = put.filled[o.name]; if (e !== undefined) ends.set(e, [...(ends.get(e) ?? []), o.name]); }
+  const fastened = [...ends].map(([e, names]) => ({ kind: FASTENED, from: at, to: `#${e}`, fields: { end: names.join(', ') } }));
   return {
-    things: [
-      { id, components: { 'ew:item': { name: put.item.name, kind: 'module', version: put.item.version, author: put.item.author, ...(put.item.licence ? { licence: put.item.licence } : {}), ...(put.now === undefined ? {} : { taken: Math.round(put.now) }) } } },
-      ...content.things.map((t) => ({ id: t.id, components: Object.fromEntries(Object.entries(t.components).map(([k, c]) => [k, fields(c)])) })),
-    ],
-    links: [...links, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: id, fields: { key: t.id } }))],
+    things: [...record, ...content.things.map((t) => ({ id: t.id, components: Object.fromEntries(Object.entries(t.components).map(([k, c]) => [k, fields(c)])) }))],
+    links: [...links, ...fastened, ...content.things.map((t) => ({ kind: 'ew:from_item', from: t.id, to: at, fields: { key: t.id } }))],
   };
 }

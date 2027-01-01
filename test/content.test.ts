@@ -20,7 +20,7 @@ describe('the content of a module', () => {
     expect(kindsIn(c)).toEqual(['ew:metadata', 'ew:within', 'x:envies', 'x:runs', 'x:sign']);
     const bad = read({ 'content.json': { opens: inn.opens, things: [{ id: 'inn' }, { id: '#4' }], links: [{ kind: 'x:y', from: 'inn', to: 'nobody' }, { kind: 'x:y', from: 'inn', to: '$sea' }] }, 'content/b.json': { opens: [], things: [{ id: 'inn' }] } });
     expect(bad && !bad.valid && bad.issues.map((i) => `${i.path}: ${i.message}`)).toEqual([
-      'content.json: things.1: a thing has an id that does not begin with #, $ or @, and components, each with its fields',
+      'content.json: things.1: a thing has an id that is not now and does not begin with #, $ or @, and components, each with its fields',
       'content/b.json: opens: a list, in content.json alone', 'content/b.json: things.0: inn is there already, in content.json',
       'content.json: links.0.to: there is no thing nobody in this module', 'content.json: links.1.to: there is no open end sea in this module',
     ]);
@@ -30,7 +30,7 @@ describe('the content of a module', () => {
     expect(() => contentSetup(c, { item, filled: {} })).toThrow('town is not said: the town it stands in');
     expect(contentSetup(c, { item, filled: { town: 12 }, now: 90 })).toEqual({
       things: [{ id: 'the_module', components: { 'ew:item': { name: '@mercerpress/kestrel-inn', kind: 'module', version: '1.0.0', author: '@mercerpress', taken: 90 } } }, { id: 'inn', components: { 'ew:metadata': { name: 'The Kestrel' }, 'x:sign': { shows: '@bird' } } }, { id: 'bird', components: {} }],
-      links: [{ kind: 'ew:within', from: 'inn', to: '#12' }, { kind: 'ew:from_item', from: 'inn', to: 'the_module', fields: { key: 'inn' } }, { kind: 'ew:from_item', from: 'bird', to: 'the_module', fields: { key: 'bird' } }],
+      links: [{ kind: 'ew:within', from: 'inn', to: '#12' }, { kind: 'ew:fastened_to', from: 'the_module', to: '#12', fields: { end: 'town' } }, { kind: 'ew:from_item', from: 'inn', to: 'the_module', fields: { key: 'inn' } }, { kind: 'ew:from_item', from: 'bird', to: 'the_module', fields: { key: 'bird' } }],
     });
     const both = contentSetup(c, { item, filled: { town: 12, rival: 14 } });
     expect(both.links).toContainEqual({ kind: 'x:envies', from: 'inn', to: '#14', fields: { since: 3 } });

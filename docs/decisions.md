@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.22, what becomes of a module's content in a Reality
+
+**Decision.** `content-life.ts` says what stands of each module (`modulesStanding`), what taking one out would take and what the rest of the Reality has come to hold on to of it (`takingOut`, `takeOut`), and what a later version brings (`renewing`): a value that is still as the module had it takes the new one, one that the Reality has changed stays and is told of, and what the later version no longer holds stays until a person says otherwise. `contentFrom` makes a module's content out of a part of a Reality; what it is tied to outside becomes an open end. A moment in content is written from the time it is put in (`@now-15768000`). The record of a module is linked to what its open ends were fastened to (`ew:fastened_to`).
+
+**Rationale.** Command-center #575: a module is finished, goes into a Reality and comes out again whole, and what it brought lives there in between.
+
+**Alternatives.** Undoing the putting-in, which would take back everything that happened since. Overwriting with the later version, which would take from a person what they had lived through.
+
 ## 2027-01-01: 1.21, modules that bring content, and slots of any pack
 
 **Decision.** A module may bring content, with code or without: `content.json`, and more files under `content/`, hold things and links under names of their own, and the open ends by which they are fastened to what is there (`readContent`, `contentSetup`). It is put in as one setup, each thing linked to a record of the module. A slot may carry a version (`gives: [{ name, version }]`), and a module then fills it in any pack by name and version, with no giver. The host finds who fills a slot and keeps what the person chose (`modules.fillers`, `modules.choose`), a module's change can be made in its own name (`engine.request` with `as`), and the text of an answer to a call that stands in the Reality reaches the page as it is written (`call.said`).
