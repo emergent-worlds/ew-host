@@ -194,6 +194,15 @@ describe('what it reads and writes', () => {
   it('finds the object in an answer', () => {
     expect(readObject('Well {not this} then {"a": "b}", "c": {"d": 1}} and more')).toEqual({ a: 'b}', c: { d: 1 } });
     expect(readObject('{"a": ')).toBeNull();
+    // As models write them: a bare word for nothing, a quote within a text, a comma too many.
+    expect(readObject('{"says": "Who wants it?", "to": nothing, "for_all": true, "does": [{"kind": "#4", "to": nothing}], "goes": "#449"}')).toEqual({ says: 'Who wants it?', to: null, for_all: true, does: [{ kind: '#4', to: null }], goes: '#449' });
+    expect(readObject('{"says": "She said "no", and left.", "n": -3.5,}')).toEqual({ says: 'She said "no", and left.', n: -3.5 });
+    expect(readObject('{"list": ["a "b" c", "d", nothing], feels: cold and tired\n, "x": {}}')).toEqual({ list: ['a "b" c', 'd'], feels: 'cold and tired', x: {} });
+    // One that breaks off has no answer in it, and neither has what stands inside.
+    expect(readObject('{"says": "x", "does": [{"kind": "#4"}], "to": "')).toBeNull();
+    expect(readObject('{"b": 1} {"a": 2}', ['a'])).toEqual({ a: 2 });
+    expect(readObject('{"b": 1}', ['a'])).toBeNull();
+    expect(readObject('I do nothing. {}', ['a'])).toEqual({});
   });
   it('reads numbers, flags and lists that come in other forms', () => {
     const p = (name: string, form: string, field = '', more: Partial<Part> = {}): Part => ({ id: 1, name, field, form, means: '', among: '', choices: [], low: null, high: null, needed: true, least: 0, most: 8, ...more });

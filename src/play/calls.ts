@@ -128,22 +128,91 @@ function worded(raw: unknown, how: string, names: ReadonlyMap<number, string>, n
   return typeof v === 'string' ? v : JSON.stringify(v);
 }
 
-/** Reads the first JSON object in a text, whatever stands around it. */
-export function readObject(text: string): Record<string, unknown> | null {
-  for (let from = text.indexOf('{'); from >= 0; from = text.indexOf('{', from + 1)) {
-    let depth = 0, quoted = false;
-    for (let i = from; i < text.length; i++) {
-      const c = text[i];
-      if (quoted) { if (c === '\\') i++; else if (c === '"') quoted = false; continue; }
-      if (c === '"') quoted = true;
-      else if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) {
-        try { const o = JSON.parse(text.slice(from, i + 1)) as unknown; if (o && typeof o === 'object' && !Array.isArray(o)) return o as Record<string, unknown>; } catch { /* the next one */ }
-        break;
+/**
+ * Reads one value of an answer as a model wrote it, which is nearly JSON: a word may stand without quotes, `nothing` is null,
+ * a quote may stand inside a text, and a comma too many is passed over. An answer that breaks off is none.
+ */
+function loose(text: string, from: number): { value: unknown; end: number } | null {
+  let i = from;
+  const space = () => { while (i < text.length && /\s/.test(text[i]!)) i++; };
+  // A quote ends a text where what follows could stand after one.
+  const ends = (at: number, inside: 'key' | 'object' | 'list') => {
+    const rest = text.slice(at + 1, at + 200);
+    return inside === 'key' ? /^\s*:/.test(rest) : inside === 'object' ? /^\s*(?:\}|,\s*(?:\}|"[^"\n]{1,80}"\s*:|[A-Za-z_][\w-]*\s*:))/.test(rest) : /^\s*(?:\]|,\s*(?:\]|["{[\d-]|(?:true|false|null|nothing|none)\b))/.test(rest);
+  };
+  const quoted = (inside: 'key' | 'object' | 'list'): string | undefined => {
+    let out = '';
+    for (i++; i < text.length; i++) {
+      const c = text[i]!;
+      if (c === '"' && ends(i, inside)) { i++; return out; }
+      if (c !== '\\') { out += c; continue; }
+      const n = text[++i];
+      if (n === undefined) return undefined;
+      if (n === 'u' && /^[\da-f]{4}$/i.test(text.slice(i + 1, i + 5))) { out += String.fromCharCode(parseInt(text.slice(i + 1, i + 5), 16)); i += 4; } else out += ({ n: '\n', t: '\t', r: '', b: '', f: '' } as Record<string, string>)[n] ?? n;
+    }
+    return undefined;
+  };
+  const one = (inside: 'object' | 'list'): { v: unknown } | null => {
+    space();
+    const c = text[i];
+    if (c === '{') {
+      const o: Record<string, unknown> = {};
+      for (i++; ; ) {
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === '}') { i++; return { v: o }; }
+        const key = text[i] === '"' ? quoted('key') : /^[A-Za-z_][\w-]*/.exec(text.slice(i, i + 80))?.[0];
+        if (key === undefined) return null;
+        if (text[i - 1] !== '"') i += key.length;
+        space();
+        if (text[i] !== ':') return null;
+        i++;
+        const v = one('object');
+        if (!v) return null;
+        o[key] = v.v;
+        space();
+        if (text[i] !== ',' && text[i] !== '}') return null;
       }
     }
+    if (c === '[') {
+      const l: unknown[] = [];
+      for (i++; ; ) {
+        space();
+        if (text[i] === ',') { i++; continue; }
+        if (text[i] === ']') { i++; return { v: l }; }
+        const v = one('list');
+        if (!v) return null;
+        if (v.v !== null) l.push(v.v);
+        space();
+        if (text[i] !== ',' && text[i] !== ']') return null;
+      }
+    }
+    if (c === '"') { const s = quoted(inside); return s === undefined ? null : { v: s }; }
+    const bare = /^[^,}\]\n]*/.exec(text.slice(i))![0];
+    if (i + bare.length >= text.length) return null;
+    i += bare.length;
+    const word = bare.trim();
+    return { v: /^(nothing|none|null|nil|undefined|n\/a|-|)$/i.test(word) ? null : /^true$/i.test(word) ? true : /^false$/i.test(word) ? false : /^-?\d+(\.\d+)?$/.test(word) ? Number(word) : word };
+  };
+  const v = one('object');
+  return v && { value: v.v, end: i };
+}
+
+/**
+ * Reads the JSON object of an answer, whatever stands around it: the first that holds one of `of`, or the first there is.
+ * What stands inside of one that cannot be read is never taken for the answer.
+ */
+export function readObject(text: string, of?: readonly string[]): Record<string, unknown> | null {
+  let first: Record<string, unknown> | null = null;
+  for (let from = text.indexOf('{'); from >= 0; ) {
+    const read = loose(text, from), o = read?.value as Record<string, unknown> | undefined;
+    if (o && (!of || Object.keys(o).some((k) => of.includes(k)))) return o;
+    if (o && Object.keys(o).length === 0) first ??= o;
+    // One with fields that breaks off or cannot be read is the answer, and there is none in it.
+    if (!o && /^\{\s*("[^"\n]{1,80}"|[A-Za-z_][\w-]*)\s*:/.test(text.slice(from, from + 120))) return null;
+    from = text.indexOf('{', read ? read.end : from + 1);
   }
-  return null;
+  return first;
 }
 
 /** The text of one part as far as an answer that is still being written has it. */
@@ -216,7 +285,7 @@ function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>
     lines.push(`- "${name}": a list of ${least ? `${least} to ${most}` : `at most ${most}, or an empty one`}. Each holds:`, ...of.map((p) => `  - "${p.field}": ${what(p)}`));
     example.push(`"${name}": [{${of.map((p) => `"${p.field}": ...`).join(', ')}}]`);
   }
-  const said = [parts.some((p) => !p.needed) ? 'What says "or nothing" can be left out.' : '', parts.some((p) => p.form === 'thing') ? 'The number of a thing is one that is shown, such as "#12".' : ''].filter(Boolean).join(' ');
+  const said = [parts.some((p) => !p.needed) ? 'Leave out what says "or nothing" where there is nothing.' : '', parts.some((p) => p.form === 'thing') ? 'The number of a thing is one that is shown, such as "#12".' : ''].filter(Boolean).join(' ');
   return `Answer with one JSON object and nothing else, in this form: {${example.join(', ')}}\n${said ? `${said}\n` : ''}${lines.join('\n')}`;
 }
 
@@ -231,6 +300,7 @@ export class CallRunner {
   private began = false;
   private rest: { until: number; why: string } | undefined;
   private held = false;
+  private readonly told = new Set<string>();
   constructor(private readonly host: CallHost) {}
 
   /** Whether the Reality holds the structure for calls, as it was last looked at; where it does not, it need not be looked at often. */
@@ -287,6 +357,9 @@ export class CallRunner {
     } while (this.again);
   }
 
+  /** Says something that stays as it is once, and not at every call. */
+  private once(what: string): void { if (!this.told.has(what)) { this.told.add(what); this.host.log?.(what); } }
+
   private write(commands: readonly unknown[]): Promise<unknown> { const e = this.host.engine; return e.settle ? e.settle(commands) : e.request(commands); }
   private async ask(q: string): Promise<{ rows: Row[]; raw: TurnAnswer | null }> { const raw = (await this.host.engine.query(q).catch(() => null)) ?? null; return { rows: rowsOf(raw), raw }; }
   private unanswered(r: Ready, why: string, state = 'unanswered'): Promise<unknown> { return this.write([set(r.asking, 'why', value('text', why.slice(0, 300))), set(r.asking, 'state', value('text', state))]); }
@@ -309,7 +382,7 @@ export class CallRunner {
         };
         const says = await this.host.answer(ask);
         units += says.units ?? 0; model = says.model || model;
-        object = readObject(says.text);
+        object = readObject(says.text, [...q.parts.map((p) => p.name), 'look', 'file']);
         const look = object && Array.isArray(object.look) ? object.look.map(String).slice(0, left) : [];
         if (!look.length) break;
         left -= look.length;
@@ -424,7 +497,7 @@ export class CallRunner {
     const shows = showsRows.rows.map((x) => ({ title: str(x.T), ask: str(x.Q), says: str(x.W), order: num(x.O), most: Math.max(1, num(x.M, 20)) })).sort((x, y) => x.order - y.order);
     const briefing = r.briefing ? await this.briefing(seat, seat === undefined ? subject : played?.[0]) : [];
     interface Show { title: string; ask: string; says: string; order: number; most: number; bound?: string[] }
-    const sets: { s: Show; answers: TurnAnswer[] }[] = await Promise.all([...shows, ...briefing].map(async (s: Show) => ({ s, answers: (await Promise.all((s.bound ?? binds(s.ask)).map((q) => this.host.engine.query(q).catch((e: unknown) => { this.host.log?.(`What is shown as "${s.title}" could not be asked: ${e instanceof Error ? e.message : String(e)}`); return null; })))).filter((x): x is TurnAnswer => !!x) })));
+    const sets: { s: Show; answers: TurnAnswer[] }[] = await Promise.all([...shows, ...briefing].map(async (s: Show) => ({ s, answers: (await Promise.all((s.bound ?? binds(s.ask)).map((q) => this.host.engine.query(q).catch((e: unknown) => { this.once(`What is shown as "${s.title}" could not be asked: ${e instanceof Error ? e.message : String(e)}`); return null; })))).filter((x): x is TurnAnswer => !!x) })));
     const among = new Map<number, TurnAnswer[]>();
     await Promise.all(parts.filter((p) => p.form === 'thing' && p.among).map(async (p) => among.set(p.id, (await Promise.all(binds(p.among).map((q) => this.host.engine.query(q).catch(() => null)))).filter((x): x is TurnAnswer => !!x))));
     const known = await this.names([...sets.flatMap((x) => x.answers), ...[...among.values()].flat()], [subject, ...(seat !== undefined ? [seat] : []), ...(played ?? [])]);
