@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-01: 1.33, the running label is read from whoever runs the Reality
+
+**Decision.** The engine socket's call `label` without a text answers the running Reality's label as it stands (`readLabel`). Whoever puts something in or takes it out reads it there and not in the last save.
+
+**Rationale.** Command-center #575. A person and their assistant can have one Reality open together, and each changes what it uses. The last save does not hold what the other did a moment ago, and a label written from it would take the other's module out of what the Reality uses while its things stand there.
+
+**Alternatives.** Sending only the change, which the server would then have to know how to make. Saving before each change: the assistant beside a person does not save their play.
+
 ## 2027-01-01: 1.32, a module goes into a Reality that is open
 
 **Decision.** Nothing a page is sent changes, so the contract stays 1.22. The engine socket has a call `label`, by which the host writes the running Reality's label; whoever answers holds it to `labelChange`, which lets through what the Reality uses and nothing else. A call `module` reaches the engine in the rights of a module that the Reality uses, apart from `raw`, whose `as` names a tunnel. `play/fillers.ts` finds which modules fill the places of a page (`fillersOf`), for any pack and in the order that a person chose, and which hosts the page and its modules ask to reach (`pageNetwork`). A page that keeps files may read the label and no longer write it. `personWord` makes the word by which a page knows who is playing, and a session's server tells it with the admission (`onPerson`), as it tells an answer while it is written (`onSaid`). `PageSpeed` sets the clock's speed back when a page is closed while it hurries time.
