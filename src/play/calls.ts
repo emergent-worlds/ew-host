@@ -435,7 +435,9 @@ export class CallRunner {
       this.host.log?.(`A call could not be made: ${why}`);
       if (code === 'turns_limit') { this.rest = { until: now + (typeof until === 'number' ? until : 3_600_000), why }; await (r.waits ? this.unanswered(r, why) : this.back(r)).catch(() => undefined); return; }
       k.failed++;
-      if (code === 'compute_used_up' || code === 'blocked' || code === 'cannot' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why, code === 'cannot' ? 'refused' : undefined).catch(() => undefined); return; }
+      // What was blocked for safety says so in `why`, so that whoever waits for it does not carry it out some other way.
+      if (code === 'blocked') { k.failed = 0; await this.unanswered(r, `Blocked: ${why}`, 'refused').catch(() => undefined); return; }
+      if (code === 'compute_used_up' || code === 'cannot' || k.failed >= 3) { k.failed = 0; await this.unanswered(r, why, code === 'cannot' ? 'refused' : undefined).catch(() => undefined); return; }
       // A few seconds, then twice as long each time.
       k.until = now + Math.min(60_000, 3_000 * 2 ** (k.failed - 1));
       await this.back(r).catch(() => undefined);
