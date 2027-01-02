@@ -1,16 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { likeStart, NOTHING_START, setStart, STANDARD_START, startFiles, StartRefused } from '../src/index.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { likeStart, NOTHING_START, playedWithRange, rowsFile, setStart, STANDARD_ROWS, STANDARD_START, STANDARD_STRUCTURES, startFiles, startingRows, StartRefused } from '../src/index.js';
 import { readManifest } from '../src/manifest.js';
 
 const parsed = (files: { path: string; text: string }[]) => Object.fromEntries(files.map((f) => [f.path, JSON.parse(f.text)]));
 
 describe('what a new Reality starts with', () => {
-  it('the standard set is written as it always was', () => {
-    const files = startFiles('Kestrel Yards', 'ironwrit', { ...STANDARD_START, seed: 7 });
-    const names = ['ew:metadata', 'ew:calendar', 'ew:place', 'ew:position', 'ew:route', 'ew:being', 'ew:state', 'ew:level', 'ew:connection', 'ew:event', 'ew:horizon', 'ew:lifecycle', 'ew:schedule', 'ew:template', 'ew:scale', 'ew:capacity', 'ew:population', 'ew:provenance'];
-    const manifest = { name: 'kestrel-yards', kind: 'reality', version: '0.1.0', owner: '@ironwrit', engine: '^2', uses: { 'narrative-protagonist': '^2' }, structures: Object.fromEntries(names.map((s) => [s, '^1'])), asks: { grants: [{ action: 'read', kind: '*' }] } };
-    const start = { name: 'Kestrel Yards', item: 'kestrel-yards', version: '1', author: '@ironwrit', seed: 7, tick_length: 10, speed: 1, structures: names, setups: ['structures:templates/standard.json', 'structures:templates/populations.json'] };
-    expect(files).toEqual([{ path: 'manifest.json', text: `${JSON.stringify(manifest, null, 2)}\n` }, { path: 'reality.json', text: `${JSON.stringify(start, null, 2)}\n` }]);
+  it("the standard set is today's: pack 3, its four modules, their structures and the rows those cannot do without", () => {
+    const f = parsed(startFiles('Kestrel Yards', 'ironwrit', { ...STANDARD_START, seed: 7 }));
+    expect(f['manifest.json']).toMatchObject({ name: 'kestrel-yards', engine: '^2', uses: { 'narrative-protagonist': '^3', atlas: '^1', icons: '^1', pictures: '^1', 'sounds-of-places': '^1' }, asks: { grants: [{ action: 'read', kind: '*' }] } });
+    expect(f['manifest.json'].structures).toEqual(Object.fromEntries(STANDARD_STRUCTURES.map((s) => [s, '^2'])));
+    expect(f['reality.json']).toMatchObject({ seed: 7, tick_length: 10, speed: 1, structures: [...STANDARD_STRUCTURES], setups: STANDARD_ROWS.map(rowsFile) });
+    expect(readManifest(JSON.stringify(f['manifest.json'])).valid).toBe(true);
+  });
+
+  // The structures lie beside this repository where somebody works on both; the rows that are listed are held to them.
+  const items = fileURLToPath(new URL('../../structures/items/', import.meta.url));
+  it.skipIf(!existsSync(items))('the rows listed are those of the structures as they stand', async () => {
+    const json = (path: string) => (existsSync(items + path) ? JSON.parse(readFileSync(items + path, 'utf8')) : null);
+    const form = async (name: string) => ({ name, relies_on: json(`${name.slice(3)}/manifest.json`).structures ?? {}, starting: json(`${name.slice(3)}/starting.json`) });
+    expect([...(await startingRows(STANDARD_STRUCTURES, form))].sort()).toEqual(STANDARD_ROWS.map(rowsFile).sort());
+  });
+
+  it('rows come after those of what a structure relies on', async () => {
+    const forms: Record<string, { name: string; relies_on: Record<string, string>; starting: { things: unknown[] } | null }> = {
+      'ew:a': { name: 'ew:a', relies_on: { 'ew:b': '^2' }, starting: { things: [1] } },
+      'ew:b': { name: 'ew:b', relies_on: { 'ew:c': '^2' }, starting: null },
+      'ew:c': { name: 'ew:c', relies_on: {}, starting: { things: [1] } },
+    };
+    expect(await startingRows(['ew:a', '@ana/own'], async (n) => forms[n])).toEqual([rowsFile('ew:c'), rowsFile('ew:a')]);
+  });
+
+  it('an earlier Reality is played with the earlier pack, and any other with today\'s', () => {
+    expect(playedWithRange({ 'ew:place': '^1' })).toBe('^2');
+    expect(playedWithRange({ 'ew:place': '^2.1' })).toBe('^3');
+    expect(playedWithRange({ '@ana/tide:pool': '^0.2.0' })).toBe('^3');
+  });
+
+  it('like a new one: what only came along keeps its major', async () => {
+    const like = await likeStart(async (p) => {
+      const v = ({ 'manifest.json': { uses: {}, structures: { 'ew:place': '^2' } }, 'reality.json': {}, 'state/reality.json': { structures: [{ name: 'ew:place', version: '2.1.0' }, { name: 'ew:group', version: '2.0.0' }, { name: 'ew:odd' }] } } as Record<string, unknown>)[p];
+      return v ? JSON.stringify(v) : null;
+    });
+    expect(like.structures).toEqual([{ name: 'ew:place', range: '^2' }, { name: 'ew:group', range: '^2' }, { name: 'ew:odd', range: '^2' }]);
+  });
+
+  it('a name given without a range takes the newest major', () => {
+    const s = setStart({ structures: [{ name: 'ew:place' }], pack: { name: 'narrative-protagonist' } });
+    expect([s.structures[0]!.range, s.uses['narrative-protagonist']]).toEqual(['*', '*']);
   });
 
   it('each new one draws its chances for itself, never from the numbers a preview runs with', () => {
