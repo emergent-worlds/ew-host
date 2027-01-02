@@ -85,7 +85,7 @@ export interface Person { id: string; name?: string }
  * command-center #797). A host before 1.10 reports none. A page of this package reports the same in its `ready` to a host
  * that speaks 1.12 or later (`ready.contract`), so the host sends it nothing a page before 1.12 does not take.
  */
-export const HOST_CONTRACT = '1.22.0';
+export const HOST_CONTRACT = '1.23.0';
 
 /**
  * The one thing of the world a tunnel is asked to speak for in a message (1.19; command-center #894), where one tunnel
@@ -142,12 +142,50 @@ export const TunnelDescription = z.object({
 });
 export type TunnelDescription = z.infer<typeof TunnelDescription>;
 
-/** A decision the terminal agent asks with its reply (1.13): the proposal or card it names, its text, kind and answers. */
+/** The most lines one part of a plan holds, and the most characters of a line. */
+const PLAN_LINES = 20, PLAN_LINE = 300;
+const planLines = z.array(z.string().max(PLAN_LINE)).max(PLAN_LINES);
+/**
+ * What a proposed change would do, as the terminal's card says it (1.23; command-center #575), each part in plain words and
+ * left out where it holds nothing: what it adds, changes and takes away, what it needs, what of the request it cannot do,
+ * what it moves ahead in time, what was assumed, and what the Reality also lacks, which the person may ask for next.
+ */
+export const AgentPlan = z.object({
+  adds: planLines.optional(),
+  changes: planLines.optional(),
+  takes: planLines.optional(),
+  needs: planLines.optional(),
+  unmet: planLines.optional(),
+  moves: planLines.optional(),
+  assumed: planLines.optional(),
+  missing: planLines.optional(),
+});
+export type AgentPlan = z.infer<typeof AgentPlan>;
+
+/** The page's plan from what an agent gives, cut to what a page takes; nothing where no part of it holds a line. */
+export function agentPlan(x: unknown): AgentPlan | undefined {
+  if (!x || typeof x !== 'object') return undefined;
+  const out: AgentPlan = {};
+  for (const key of Object.keys(AgentPlan.shape) as (keyof AgentPlan)[]) {
+    const list = (x as Record<string, unknown>)[key];
+    const lines = Array.isArray(list) ? list.filter((l): l is string => typeof l === 'string' && !!l.trim()) : [];
+    // Where there is more than a card holds, its last line says how much was left out.
+    const cut = lines.length > PLAN_LINES ? [...lines.slice(0, PLAN_LINES - 1), `and ${lines.length - PLAN_LINES + 1} more`] : lines;
+    if (cut.length) out[key] = cut.map((l) => (l.length > PLAN_LINE ? `${l.slice(0, PLAN_LINE - 1)}…` : l));
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/**
+ * A decision the terminal agent asks with its reply (1.13): the proposal or card it names, its text, kind and answers, and
+ * since 1.23 what a proposed change would do (`plan`), which a page before it does not read.
+ */
 export const AgentDecision = z.object({
   proposal: z.string().max(200),
   text: z.string().max(2000),
   kind: z.string().max(40),
   choices: z.array(z.string().max(80)).max(8),
+  plan: AgentPlan.optional(),
 });
 export type AgentDecision = z.infer<typeof AgentDecision>;
 
