@@ -263,6 +263,22 @@ export function repliesOf(o: Record<string, unknown>, parts: readonly Part[], fi
   return out;
 }
 
+/** The numbers that an answer names and that are shown nowhere, by part, so that it can be asked once more. A name in words that is not known is left out. */
+export function unknownIn(o: Record<string, unknown>, parts: readonly Part[], find: (part: Part, said: unknown) => number | undefined): { part: string; said: string }[] {
+  const out: { part: string; said: string }[] = [];
+  const look = (p: Part, said: unknown, name: string) => {
+    if (said === undefined || said === null || said === '' || (typeof said !== 'string' && typeof said !== 'number') || !/^\s*#?\d+\s*$|#\d/.test(String(said))) return;
+    if (find(p, said) === undefined) out.push({ part: name, said: String(said).slice(0, 80) });
+  };
+  for (const p of parts) {
+    if (p.form !== 'thing') continue;
+    const said = o[p.name];
+    if (p.field === '') look(p, said, p.name);
+    else if (Array.isArray(said)) for (const x of said.slice(0, p.most)) if (x && typeof x === 'object' && !Array.isArray(x)) look(p, (x as Record<string, unknown>)[p.field], `${p.name}, ${p.field}`);
+  }
+  return out;
+}
+
 /** How the parts of an answer are asked for. One that is to name something, where there is nothing now that could be named, is not asked for unless it has to be. */
 function shapeOf(all: readonly Part[], candidates: ReadonlyMap<number, string[]>): string {
   // A list whose needed part could name nothing now is not asked for at all.
@@ -374,6 +390,7 @@ export class CallRunner {
       const plain = (s: string) => plainNames(s, q.known);
       const first = q.makes || q.builds ? undefined : q.parts.find((p) => p.field === '' && p.form === 'text')?.name;
       // The questions it may still put before it answers, counted one by one.
+      let corrected = false;
       for (let left = r.looks; ; ) {
         const ask: ModelAsk = {
           name: q.name, mind: r.mind, waits: r.waits, system: q.system, messages: [...messages], maxTokens: MIND[r.mind], asking: r.asking, signal,
@@ -384,7 +401,14 @@ export class CallRunner {
         units += says.units ?? 0; model = says.model || model;
         object = readObject(says.text, [...q.parts.map((p) => p.name), 'look', 'file']);
         const look = object && Array.isArray(object.look) ? object.look.map(String).slice(0, left) : [];
-        if (!look.length) break;
+        if (!look.length) {
+          // A number that is shown nowhere would be left out, and a whisper then reaches whoever is there: it is asked once more.
+          const not = object && !corrected && !signal.aborted ? unknownIn(object, q.parts, q.find) : [];
+          if (!not.length) break;
+          corrected = true;
+          messages.push({ role: 'assistant', content: JSON.stringify(object) }, { role: 'user', content: `Not shown here: ${not.slice(0, 8).map((x) => `"${x.said}" (${x.part})`).join(', ')}. Give the same answer again, whole, and name there only what is shown, by its number, or leave that part out.` });
+          continue;
+        }
         left -= look.length;
         messages.push({ role: 'assistant', content: JSON.stringify({ look }) }, { role: 'user', content: `${await this.looked(look)}\n\n${left ? `You can put ${left} more.` : 'Answer now.'}` });
       }
@@ -533,7 +557,10 @@ export class CallRunner {
       const form = (g: Row) => all.find((p) => p.name === g.P && p.field === str(g.F))?.form;
       return `- ${spanWords(now - num(x.T))} ago${str(x.W) ? `, on "${str(x.W)}"` : ''}: ${given.map((g) => `${str(g.P)}${str(g.F) ? ` ${num(g.I) + 1} ${str(g.F)}` : ''}: ${form(g) === 'yes' ? (g.Y === true ? 'yes' : 'no') : form(g) === 'number' ? String(num(g.V)) : str(g.T)}`).join('; ')}`;
     }));
-    const seen = sections.filter((s) => s.lines.length).map((s) => {
+    // What several rows show under one title stands together.
+    const joined: Shown[] = [];
+    for (const s of sections.filter((x) => x.lines.length)) { const same = s.title ? joined.find((x) => x.title === s.title) : undefined; if (same) { same.lines.push(...s.lines.filter((l) => !same.lines.includes(l))); same.left += s.left; } else joined.push({ ...s, lines: [...s.lines] }); }
+    const seen = joined.map((s) => {
       const body = s.lines.join('\n- ');
       return `## ${s.title || 'Shown'}\n- ${body.length > MOST_CHARS ? `${body.slice(0, MOST_CHARS)}...` : body}${s.left ? `\n- and ${s.left} more that are not shown` : ''}`;
     });

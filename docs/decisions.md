@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-02: 1.34, an answer that names a number which is shown nowhere is asked for once more
+
+**Decision.** Where a part that is to name a thing holds a number that was not shown, the call is put a second time in the same conversation, with what was wrong, and then what there is is taken. A name in words that nobody here has is left out, as before. What several rows of a Reality show under one title stands under it once (command-center #575).
+
+**Rationale.** Such a number was left out without a word. In a played scene the one to whom something was whispered was named so, and the whisper reached whoever was there.
+
+**Alternatives.** Leaving it to the call's own tries: only a part that has to be there counts as lacking, and whom a line is for is none.
+
 ## 2027-01-01: 1.33, the running label is read from whoever runs the Reality
 
 **Decision.** The engine socket's call `label` without a text answers the running Reality's label as it stands (`readLabel`). Whoever puts something in or takes it out reads it there and not in the last save.

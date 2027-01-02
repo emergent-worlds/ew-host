@@ -93,6 +93,17 @@ describe('the calls of a Reality', () => {
     expect(asked).toHaveLength(1); expect(asked[0]!.builds).toBe(true);
     expect(r.state.writes.at(-1)).toContainEqual({ op: 'set', entity: 200, kind: 'ew:asking', field: 'why', value: T('Nobody here can build.') });
   });
+  it('asks once more where a number is named that is shown nowhere, and then takes what there is', async () => {
+    const r = reality({ words: 'x' }), asked: ModelAsk[] = [];
+    await host(r, async (a) => { asked.push(a); return { text: asked.length === 1 ? '{"says": "Psst.", "deeds": [{"what": "give", "to": "#77"}]}' : '{"says": "Psst.", "deeds": [{"what": "give", "to": "#2"}]}', model: 'm', units: 1 }; }).settled();
+    expect(asked).toHaveLength(2);
+    expect(asked[1]!.messages.at(-1)!.content).toContain('Not shown here: "#77" (deeds, to).');
+    expect(r.filed()).toContainEqual([{ part: 'deeds', item: 0, field: 'to', text: '#2' }, ['ew:reply_to', 200], ['ew:reply_names', 2]]);
+    const still = reality({ words: 'x' }); let n = 0;
+    await host(still, async () => { n++; return { text: '{"says": "Psst.", "deeds": [{"what": "give", "to": "#77"}]}', model: 'm', units: 1 }; }).settled();
+    expect(n).toBe(2);
+    expect(still.filed().flat()).not.toContainEqual(expect.objectContaining({ field: 'to' }));
+  });
   it('asks again only for what was lacking', async () => {
     const r = reality({ lacks: [301] }); let system = '';
     await host(r, async (a) => { system = a.system; return { text: '{"says": "No."}', model: 'm' }; }).settled();
