@@ -95,6 +95,17 @@ export interface CloudEngineOptions {
   onPerson?: (person: Person) => void;
   /** The text of an answer as it is written, before it stands in the Reality (`serverSaid`): for a page's `callSaid`. */
   onSaid?: (said: ServerSaid) => void;
+  /** What the platform's check says this person is to see, `help` among it, as the session's server tells it (`serverNotices`). */
+  onNotices?: (notices: string[]) => void;
+}
+
+/**
+ * The notices the session's server tells one person on their own connection (ew-server, `{ ew: 2, notices }`; command-center
+ * #575): those of a line they typed, answered in the session rather than by their own App. Empty for any other message.
+ */
+export function serverNotices(m: unknown): string[] {
+  const list = (m as { ew?: unknown } | null)?.ew === 2 ? (m as { notices?: unknown }).notices : undefined;
+  return Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string') : [];
 }
 
 /** An answer as it is written by the session's server, which tells the owner's own connection (ew-server, `{ ew: 2, said }`; command-center #575). */
@@ -197,6 +208,7 @@ export function connectCloudEngine(o: CloudEngineOptions): Promise<SocketEngine>
         transport.start();
         // The server's word on each save reaches play; the engine port passes over a message it does not know.
         if (o.onSave) transport.onMessage((m) => { const save = serverSave(m); if (save) o.onSave!(save); });
+        if (o.onNotices) transport.onMessage((m) => { const notices = serverNotices(m); if (notices.length) o.onNotices!(notices); });
         if (o.onSaid) transport.onMessage((m) => { const said = serverSaid(m); if (said) o.onSaid!(said); });
         resolve(socketEngine(transport, ENGINE_CALL_MS));
       }
