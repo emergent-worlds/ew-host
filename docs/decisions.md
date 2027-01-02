@@ -1,5 +1,13 @@
 # Decisions: ew-host
 
+## 2027-01-02: 1.36, a new Reality starts with version 3 of the pack, its four modules and the structures of today
+
+**Decision.** `STANDARD_START` names `narrative-protagonist` `^3`, `atlas`, `icons`, `pictures` and `sounds-of-places` `^1`, the structures that those name and today's counterparts of the workshop structures (`^2`), and as setups the files of the rows that those cannot do without (`STANDARD_ROWS`). No template file of the earlier set is named. `startingRows` finds the files for a set that somebody names, and `playedWithRange` says which major of the pack an existing Reality is played with. A Reality made like an earlier one stays on the earlier set. No message of the contract changes.
+
+**Rationale.** Command-center #575. A new Reality would otherwise be the earlier version. The list of rows is written here so that making a Reality asks the platform nothing; a test holds it to the structures where their checkout lies beside.
+
+**Alternatives.** Finding the rows as the Reality is made: about ninety requests each time.
+
 ## 2027-01-02: 1.34, an answer that names a number which is shown nowhere is asked for once more
 
 **Decision.** Where a part that is to name a thing holds a number that was not shown, the call is put a second time in the same conversation, with what was wrong, and then what there is is taken. A name in words that nobody here has is left out, as before. What several rows of a Reality show under one title stands under it once (command-center #575).
